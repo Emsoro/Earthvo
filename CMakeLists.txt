@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
-# Earthvo Studio - Werfs UI prototype. Pure C++ runtime, no TTS backend yet.
+# Earthvo Studio - pure C++ runtime: Werfs UI + ONNX Runtime + WASAPI.
 cmake_minimum_required(VERSION 3.25)
-project(Earthvo VERSION 0.1.0 LANGUAGES CXX)
+project(Earthvo VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 set(CMAKE_CXX_STANDARD 20)
@@ -14,6 +14,8 @@ if(MSVC)
 endif()
 
 set(WUI_ROOT "D:/Cplusplus/Werfs" CACHE PATH "Root of the Werfs UI framework")
+set(ORT_ROOT "D:/Cplusplus/Vokonote/deps/onnxruntime" CACHE PATH "ONNX Runtime include/lib root")
+set(ESPEAK_ROOT "C:/Program Files/Calibre2/app/bin/piper" CACHE PATH "espeak-ng DLL + data root (dev convenience)")
 
 set(FRAMEWORK_SRC
     framework/src/core/Core.cpp
@@ -55,15 +57,36 @@ target_compile_definitions(wui_framework PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 add_library(wui_render_d2d STATIC ${WUI_ROOT}/framework/src/render/D2DRender.cpp)
 target_link_libraries(wui_render_d2d PUBLIC wui_framework d2d1 dwrite windowscodecs ole32)
 
-set(APP_SRC
-    ${WUI_ROOT}/samples/shared/SampleHost.cpp
-    src/main.cpp
-    src/EarthvoVm.cpp
+# ---------------------------------------------------------------------------
+# Backend sources shared by the app and the console smoke test
+# ---------------------------------------------------------------------------
+set(BACKEND_SRC
+    src/infra/ModelPaths.cpp
+    src/ort/OrtSession.cpp
+    src/audio/WavReader.cpp
+    src/audio/WavWriter.cpp
+    src/audio/Resampler.cpp
+    src/audio/WasapiPlayer.cpp
+    src/text/TextNormalizer.cpp
+    src/text/EspeakG2P.cpp
+    src/engine/kokoro/KokoroTokenizer.cpp
+    src/engine/kokoro/KokoroTextFrontend.cpp
+    src/engine/kokoro/KokoroVoiceBank.cpp
+    src/engine/kokoro/KokoroEngine.cpp
+    src/engine/TtsJobManager.cpp
+    tools/BackendSmokeTest.cpp
 )
 
-add_executable(Earthvo WIN32 ${APP_SRC} resources/app.rc)
-target_include_directories(Earthvo PRIVATE
+set(APP_INCLUDES
     src
+    src/audio
+    src/engine
+    src/engine/kokoro
+    src/infra
+    src/ort
+    src/text
+    tools
+    ${ORT_ROOT}/include
     ${WUI_ROOT}/samples/shared
     ${WUI_ROOT}/framework/src
     ${WUI_ROOT}/framework/src/core
@@ -72,6 +95,44 @@ target_include_directories(Earthvo PRIVATE
     ${WUI_ROOT}/framework/src/render
     ${WUI_ROOT}/framework/src/platform
 )
-target_link_libraries(Earthvo PRIVATE wui_render_d2d shcore)
+
+set(APP_SRC
+    ${WUI_ROOT}/samples/shared/SampleHost.cpp
+    src/main.cpp
+    src/EarthvoVm.cpp
+    ${BACKEND_SRC}
+)
+
+add_executable(Earthvo WIN32 ${APP_SRC} resources/app.rc)
+target_include_directories(Earthvo PRIVATE ${APP_INCLUDES})
+target_compile_definitions(Earthvo PRIVATE
+    EARTHVO_DEV_MODEL_ROOT=L"${CMAKE_CURRENT_SOURCE_DIR}/models")
+target_link_libraries(Earthvo PRIVATE
+    wui_render_d2d shcore ole32 mmdevapi "${ORT_ROOT}/lib/onnxruntime.lib")
 target_link_options(Earthvo PRIVATE
     "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/resources/app.manifest")
+
+# Console harness: verifies WAV round-trip + real Kokoro inference without UI.
+add_executable(BackendSmokeTest
+    tools/BackendSmokeMain.cpp
+    ${BACKEND_SRC}
+)
+target_include_directories(BackendSmokeTest PRIVATE ${APP_INCLUDES})
+target_compile_definitions(BackendSmokeTest PRIVATE
+    EARTHVO_DEV_MODEL_ROOT=L"${CMAKE_CURRENT_SOURCE_DIR}/models")
+target_link_libraries(BackendSmokeTest PRIVATE ole32 mmdevapi "${ORT_ROOT}/lib/onnxruntime.lib")
+
+# Runtime dependencies next to both executables.
+foreach(TARGET Earthvo BackendSmokeTest)
+    add_custom_command(TARGET ${TARGET} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ORT_ROOT}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:${TARGET}>")
+    if(EXISTS "${ESPEAK_ROOT}/espeak-ng.dll")
+        add_custom_command(TARGET ${TARGET} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${ESPEAK_ROOT}/espeak-ng.dll" "$<TARGET_FILE_DIR:${TARGET}>")
+        add_custom_command(TARGET ${TARGET} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${ESPEAK_ROOT}/espeak-ng-data" "$<TARGET_FILE_DIR:${TARGET}>/espeak-ng-data")
+    endif()
+endforeach()

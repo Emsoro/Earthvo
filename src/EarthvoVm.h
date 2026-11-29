@@ -2,7 +2,10 @@
 
 #include "ChartData.h"
 #include "FileDialog.h"
+#include "ITtsEngine.h"
 #include "Mvvm.h"
+#include "TtsJobManager.h"
+#include "WasapiPlayer.h"
 
 #include <memory>
 #include <string>
@@ -67,6 +70,7 @@ public:
     wui::ObservableProperty<std::wstring> ProgressText{"ProgressText", L"READY"};
     wui::ObservableProperty<double> ProgressPercent{"ProgressPercent", 0.0};
     wui::ObservableProperty<double> Speed{"Speed", 1.0};
+    wui::ObservableProperty<double> VoiceIndex{"VoiceIndex", 0.0};
 
     wui::ObservableProperty<wui::Color> MossTabBackground{"MossTabBackground"};
     wui::ObservableProperty<wui::Color> MossTabForeground{"MossTabForeground"};
@@ -137,6 +141,8 @@ private:
 
     void SetEngine(const std::string& engine);
     void SetExportFormat(const std::string& format);
+    void UpdateVoiceSelection();
+    bool DrainBackendEvents();
     void RefreshVoices();
     void RefreshTabColors();
     void UpdateCharCount();
@@ -160,6 +166,14 @@ private:
     std::vector<std::shared_ptr<VoiceprintRow>> voiceprintData_;
     wui::IFileDialogService* dialogs_ = nullptr;
     std::vector<std::unique_ptr<wui::IPropertyObserver>> observers_;
+
+    std::shared_ptr<earthvo::ITtsEngine> ttsEngine_;
+    std::shared_ptr<earthvo::TtsJobManager> jobs_;
+    std::unique_ptr<earthvo::WasapiPlayer> player_;
+    earthvo::TtsResult lastResult_;
+    earthvo::CancelFlag cancel_;
+    std::string voiceName_ = "af_heart";
+    bool audioReady_ = false;
 };
 
 } // namespace app

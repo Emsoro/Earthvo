@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Earthvo Studio - Werfs UI prototype.
 #include "EarthvoVm.h"
+#include "BackendSmokeTest.h"
 #include "SampleHost.h"
 
 #include "Diagnostics.h"
@@ -68,6 +69,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     wui::SetBindingDiagnostics(&bindingErrors);
 
     if (selfTest) {
+        earthvo::RunBackendSmokeTest();
         auto loaded = wui::LoadWaml(L"WAML_DOC", 1, "Earthvo.waml");
         if (loaded.ok) {
             wui::ParseOptions parseOptions;

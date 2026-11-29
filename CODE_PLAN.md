@@ -469,27 +469,28 @@ UI 上提供 WAV / AAC 切换；WAV 是母版，AAC 是分享格式。
 
 ### P1：工程骨架与原生基础设施
 
-- [ ] 建 CMake 工程，配置 `WUI_ROOT`。
-- [ ] 移植 `Vokonote` 的 `OnnxModel` 思路为 `OrtSession`。
-- [ ] 建 `Earthvo.waml` 单 Page 布局。
-- [ ] 建 `EarthvoVm` + `DrainResults()`。
-- [ ] 实现 `WavReader` / `WavWriter` / `AacEncoder` / `Resampler`。
-- [ ] 实现 `WasapiPlayer`。
-- [ ] 加 `--selftest`：不加载模型，验证 UI、WAV 写出、AAC 写出和播放队列。
+- [x] 建 CMake 工程，配置 `WUI_ROOT`（另加 `ORT_ROOT` / `ESPEAK_ROOT`）。
+- [x] 移植 `Vokonote` 的 `OnnxModel` 思路为 `OrtSession`。
+- [x] 建 `Earthvo.waml` 单 Page 布局。
+- [x] 建 `EarthvoVm` + 后端事件队列（`TtsJobManager`，UI 线程 `Drain()`）。
+- [x] 实现 `WavReader` / `WavWriter` / `Resampler`。
+- [ ] 实现 `AacEncoder`（MF，P6；UI 已给出明确提示）。
+- [x] 实现 `WasapiPlayer`（共享模式，自动转换采样率/声道）。
+- [x] 加 `--selftest`：WAML 编译 + WAV 回读 + 真实 Kokoro 推理 + WASAPI 播放（`BackendSmokeTest`）。
 
-验收：`Earthvo.exe --selftest` 通过，能播放测试 sine wave，并导出 `.wav` 与 `.m4a`。
+验收：`Earthvo.exe --selftest` 与 `BackendSmokeTest.exe` 通过，能合成并播放英文语音、导出 `.wav`；`.m4a` 待 P6。
 
 ### P2：Kokoro 纯 C++ 英文链路
 
-- [ ] 解析 `tokenizer.json` vocab。
-- [ ] 实现 `KokoroVoiceBank`。
-- [ ] 接入 espeak-ng C API 做英文 G2P。
-- [ ] 实现文本分句与 token 映射。
-- [ ] `KokoroEngine` 调用 ORT 输出 waveform。
-- [ ] UI 可选 `af_heart/af_bella/am_adam/bf_alice/bm_george`。
-- [ ] speed 参数生效。
+- [x] 解析 `tokenizer.json` vocab（无第三方 JSON 依赖）。
+- [x] 实现 `KokoroVoiceBank`（按 token 数取 `[1,256]` style）。
+- [x] 动态加载 espeak-ng.dll 做英文 G2P（IPA 与 Kokoro 音素表兼容）。
+- [x] 实现文本分句与 token 映射（`TextNormalizer` + `KokoroTextFrontend`）。
+- [x] `KokoroEngine` 调用 ORT 输出 waveform（24 kHz mono）。
+- [x] UI 可选 `af_heart/af_bella/am_adam/bf_alice/bm_george`（ListBox `SelectedIndex` 双向绑定）。
+- [x] speed 参数生效（作为 ORT `speed` 输入）。
 
-验收：英文短句和中长句可生成、播放、导出 WAV 与 AAC。
+验收：英文短句可生成、播放、导出 WAV（实测 2.52 s 音频，RTF ≈ 0.56）；AAC 待 P6。
 
 ### P3：MOSS 文本前端与 Global Decoder
 

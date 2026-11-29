@@ -210,8 +210,8 @@
                         Foreground="{Binding KokoroTabForeground}" Command="{Binding KokoroCommand}"/>
               </Grid>
             </Border>
-            <ListBox Grid.Row="2" ItemsSource="{Binding Voices}" Style="{StaticResource ListBoxStyle}"
-                     ItemHeight="52" Margin="0,10,0,0">
+            <ListBox Grid.Row="2" ItemsSource="{Binding Voices}" SelectedIndex="{Binding VoiceIndex}"
+                     Style="{StaticResource ListBoxStyle}" ItemHeight="52" Margin="0,10,0,0">
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Border Background="#FFFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="13" Padding="9">

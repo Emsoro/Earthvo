@@ -2,6 +2,9 @@
 
 #include "Core.h"
 #include "Widget.h"
+#include "KokoroEngine.h"
+#include "Utf8.h"
+#include "WavWriter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -83,6 +86,7 @@ EarthvoVm::EarthvoVm() {
     Make("ProgressText", ProgressText);
     Make("ProgressPercent", ProgressPercent);
     Make("Speed", Speed);
+    Make("VoiceIndex", VoiceIndex);
     Make("MossTabBackground", MossTabBackground);
     Make("MossTabForeground", MossTabForeground);
     Make("KokoroTabBackground", KokoroTabBackground);
@@ -136,6 +140,12 @@ EarthvoVm::EarthvoVm() {
     watch(ConsentChecked, [this](const wui::Value&) {
         CanSaveVoiceprint.Set(analyzed_ && ConsentChecked.Get());
     });
+    watch(VoiceIndex, [this](const wui::Value&) { UpdateVoiceSelection(); });
+
+    ttsEngine_ = std::make_shared<earthvo::KokoroEngine>();
+    jobs_ = std::make_shared<earthvo::TtsJobManager>();
+    jobs_->Start();
+    player_ = std::make_unique<earthvo::WasapiPlayer>();
 
     ResetWaveform();
     SetEngine("moss");
@@ -147,6 +157,73 @@ bool EarthvoVm::ContainsChinese(const std::wstring& text) { return ContainsChine
 
 void EarthvoVm::UpdateCharCount() {
     CharCount.Set(std::to_wstring(Text.Get().size()) + L" 字");
+}
+
+void EarthvoVm::UpdateVoiceSelection() {
+    if (engine_ != "kokoro") return;
+    auto list = std::static_pointer_cast<wui::ObservableList<VoiceRow>>(Voices.Get());
+    if (!list) return;
+    const int index = static_cast<int>(VoiceIndex.Get());
+    if (index < 0 || static_cast<size_t>(index) >= list->Count()) return;
+    voiceName_ = earthvo::WideToUtf8(list->At(static_cast<size_t>(index))->Name.Get());
+}
+
+bool EarthvoVm::DrainBackendEvents() {
+    if (!jobs_) return false;
+    const auto events = jobs_->Drain();
+    if (events.empty()) return false;
+    for (const auto& event : events) {
+        if (event.type == earthvo::TtsEvent::Type::Progress) {
+            progress_ = static_cast<float>(event.percent);
+            UpdateProgress();
+            if (auto stream = std::dynamic_pointer_cast<wui::ChartStream>(Waveform.Get())) {
+                wavePhase_ += 0.21f;
+                stream->Push(std::sin(wavePhase_) * 0.42f +
+                             std::sin(wavePhase_ * 0.37f) * 0.18f);
+            }
+            continue;
+        }
+
+        busy_ = false;
+        CanGenerate.Set(true);
+        CanCancel.Set(false);
+        if (event.type == earthvo::TtsEvent::Type::Error) {
+            progress_ = 0.0f;
+            UpdateProgress();
+            Status.Set(earthvo::Utf8ToWide(event.error));
+            TransportHint.Set(L"合成未完成");
+            continue;
+        }
+
+        progress_ = 100.0f;
+        UpdateProgress();
+        lastResult_ = event.result;
+        audioReady_ = lastResult_.ok && !lastResult_.audio.pcm.empty();
+        Status.Set(L"模型就绪");
+        TransportHint.Set(L"可播放最新音频");
+        const double seconds = static_cast<double>(lastResult_.audio.pcm.size()) /
+                               static_cast<double>(std::max(1, lastResult_.audio.sampleRate *
+                                                               lastResult_.audio.channels));
+        const int whole = static_cast<int>(seconds);
+        wchar_t duration[32] = {};
+        swprintf(duration, 32, L"%02d:%02d", whole / 60, whole % 60);
+        WaveTime.Set(duration);
+        RtfText.Set(std::to_wstring(lastResult_.rtf).substr(0, 4));
+
+        if (auto stream = std::dynamic_pointer_cast<wui::ChartStream>(Waveform.Get())) {
+            const size_t total = lastResult_.audio.pcm.size();
+            const size_t points = std::min<size_t>(160, total);
+            for (size_t i = 0; i < points; ++i) {
+                const size_t index = total == 0 ? 0 : i * total / points;
+                stream->Push(lastResult_.audio.pcm[index]);
+            }
+            while (static_cast<int>(stream->Count()) < 160) stream->Push(0.0f);
+        }
+
+        AddHistory(Text.Get(), engine_ == "kokoro"
+                       ? earthvo::Utf8ToWide(voiceName_) : L"自然女声", duration);
+    }
+    return true;
 }
 
 void EarthvoVm::RefreshTabColors() {
@@ -200,6 +277,8 @@ void EarthvoVm::SetEngine(const std::string& engine) {
     CanUseVoiceprint.Set(moss);
     WarnVisible.Set(false);
     RefreshVoices();
+    VoiceIndex.Set(0.0);
+    UpdateVoiceSelection();
     RefreshTabColors();
 }
 
@@ -247,26 +326,13 @@ void EarthvoVm::AddHistory(const std::wstring& text, const std::wstring& voice,
 bool EarthvoVm::Tick(float dt) {
     bool changed = false;
 
-    if (busy_) {
-        progress_ = std::min(100.0f, progress_ + dt * 32.0f);
-        UpdateProgress();
+    changed = DrainBackendEvents();
+
+    if (playing_ && player_ && !player_->IsPlaying()) {
+        playing_ = false;
+        Status.Set(L"模型就绪");
+        TransportHint.Set(L"播放结束");
         changed = true;
-        if (auto stream = std::dynamic_pointer_cast<wui::ChartStream>(Waveform.Get())) {
-            for (int i = 0; i < 3; ++i) {
-                wavePhase_ += 0.21f;
-                stream->Push(std::sin(wavePhase_) * 0.42 + std::sin(wavePhase_ * 0.37f) * 0.18);
-            }
-        }
-        if (progress_ >= 100.0f) {
-            busy_ = false;
-            CanGenerate.Set(true);
-            CanCancel.Set(false);
-            Status.Set(L"模型就绪");
-            TransportHint.Set(L"可播放最新音频");
-            WaveTime.Set(L"00:04");
-            RtfText.Set(L"0.42");
-            AddHistory(Text.Get(), L"自然女声", L"00:04");
-        }
     }
 
     if (playing_) {
@@ -302,11 +368,18 @@ void EarthvoVm::OnGenerate() {
     }
     if (engine_ == "kokoro" && ContainsChineseImpl(text)) {
         WarnVisible.Set(true);
-        Status.Set(L"Kokoro 仅支持英文");
+        Status.Set(L"Kokoro 仅支持英文，请切换 MOSS");
         return;
     }
+    if (engine_ == "moss" || !ttsEngine_ || !jobs_) {
+        Status.Set(L"MOSS 后端尚未接入，请先选择 Kokoro");
+        return;
+    }
+
+    UpdateVoiceSelection();
     busy_ = true;
     playing_ = false;
+    audioReady_ = false;
     progress_ = 0.0f;
     WarnVisible.Set(false);
     Status.Set(L"生成中…");
@@ -315,10 +388,12 @@ void EarthvoVm::OnGenerate() {
     CanCancel.Set(true);
     ResetWaveform();
     UpdateProgress();
+    cancel_ = jobs_->Generate(*ttsEngine_, text, voiceName_, static_cast<float>(Speed.Get()));
 }
 
 void EarthvoVm::OnCancel() {
     if (!busy_) return;
+    if (cancel_) cancel_->store(true);
     busy_ = false;
     progress_ = 0.0f;
     Status.Set(L"已取消");
@@ -329,8 +404,14 @@ void EarthvoVm::OnCancel() {
 }
 
 void EarthvoVm::OnPlay() {
-    if (progress_ < 100.0f) {
+    if (!audioReady_ || !player_) {
         Status.Set(L"请先生成音频");
+        return;
+    }
+    std::string error;
+    if (!player_->Play(lastResult_.audio.pcm, lastResult_.audio.sampleRate,
+                       lastResult_.audio.channels, &error)) {
+        Status.Set(L"播放失败：" + earthvo::Utf8ToWide(error));
         return;
     }
     playing_ = true;
@@ -339,23 +420,48 @@ void EarthvoVm::OnPlay() {
 }
 
 void EarthvoVm::OnPause() {
+    if (player_) player_->Pause();
     playing_ = false;
     Status.Set(L"已暂停");
     TransportHint.Set(L"播放已暂停");
 }
 
 void EarthvoVm::OnStop() {
+    if (player_) player_->Stop();
     playing_ = false;
     Status.Set(L"模型就绪");
     TransportHint.Set(L"播放已停止");
 }
 
 void EarthvoVm::OnExport() {
-    if (progress_ < 100.0f) {
+    if (!audioReady_) {
         Status.Set(L"请先生成音频");
         return;
     }
-    Status.Set(exportFormat_ == "wav" ? L"WAV 导出已触发（原型）" : L"AAC-LC 导出已触发（原型）");
+    if (exportFormat_ == "aac") {
+        Status.Set(L"AAC 编码尚未接入（计划 P6）");
+        return;
+    }
+    if (!dialogs_) {
+        Status.Set(L"文件对话框不可用");
+        return;
+    }
+    wui::FileDialogRequest request;
+    request.title = L"导出 WAV";
+    request.defaultExtension = L"wav";
+    request.suggestedName = L"Earthvo_输出.wav";
+    request.filters = {{L"WAV 音频", L"*.wav"}};
+    const auto result = dialogs_->ShowSave(request);
+    if (!result.accepted || result.paths.empty()) return;
+
+    std::string error;
+    if (!earthvo::WriteWavPcm16(result.paths.front(), lastResult_.audio.pcm,
+                                lastResult_.audio.sampleRate,
+                                lastResult_.audio.channels, &error)) {
+        Status.Set(L"导出失败：" + earthvo::Utf8ToWide(error));
+        return;
+    }
+    Status.Set(L"WAV 已导出");
 }
 
 void EarthvoVm::OnMoss() { SetEngine("moss"); }
