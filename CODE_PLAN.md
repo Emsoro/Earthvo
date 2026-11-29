@@ -505,14 +505,14 @@ UI 上提供 WAV / AAC 切换；WAV 是母版，AAC 是分享格式。
 
 ### P4：MOSS Local Decoder + Codec
 
-- [ ] 实现 `local_fixed_sampled_frame` 调用。
-- [ ] 实现 `local_cached_step` 调用与 local KV cache。
-- [ ] 实现 `MossSampler`。
-- [ ] 实现 `MossCodec::DecodeFull`。
-- [ ] 输出 48 kHz stereo PCM。
-- [ ] 接入播放队列和 WAV / AAC 导出。
+- [x] 实现 `local_fixed_sampled_frame` 调用（默认 fixed 采样模式，采样在 ONNX 图内完成）。
+- [x] 实现 `local_cached_step` 调用与 local KV cache（full 模式）。
+- [x] 实现 `MossSampler`（temperature / top-k / top-p / repetition penalty）。
+- [x] 实现 `MossCodec::DecodeFull`。
+- [x] 输出 48 kHz stereo PCM。
+- [x] 接入播放队列和 WAV 导出；AAC 仍待 P6。
 
-验收：中文短句可生成；无 KV cache 越界；无采样死循环。
+验收：`MossSmokeTest.exe` 中文短句生成 5.84 s / 48 kHz stereo WAV（RTF ≈ 3.5，CPU 原型）；无 KV cache 越界；`should_continue` 正常终止，无采样死循环。
 
 ### P5：MOSS 声音克隆
 

@@ -3,6 +3,7 @@
 #include "Core.h"
 #include "Widget.h"
 #include "KokoroEngine.h"
+#include "MossEngine.h"
 #include "Utf8.h"
 #include "WavWriter.h"
 
@@ -143,6 +144,7 @@ EarthvoVm::EarthvoVm() {
     watch(VoiceIndex, [this](const wui::Value&) { UpdateVoiceSelection(); });
 
     ttsEngine_ = std::make_shared<earthvo::KokoroEngine>();
+    mossEngine_ = std::make_shared<earthvo::MossEngine>();
     jobs_ = std::make_shared<earthvo::TtsJobManager>();
     jobs_->Start();
     player_ = std::make_unique<earthvo::WasapiPlayer>();
@@ -160,7 +162,6 @@ void EarthvoVm::UpdateCharCount() {
 }
 
 void EarthvoVm::UpdateVoiceSelection() {
-    if (engine_ != "kokoro") return;
     auto list = std::static_pointer_cast<wui::ObservableList<VoiceRow>>(Voices.Get());
     if (!list) return;
     const int index = static_cast<int>(VoiceIndex.Get());
@@ -220,8 +221,7 @@ bool EarthvoVm::DrainBackendEvents() {
             while (static_cast<int>(stream->Count()) < 160) stream->Push(0.0f);
         }
 
-        AddHistory(Text.Get(), engine_ == "kokoro"
-                       ? earthvo::Utf8ToWide(voiceName_) : L"自然女声", duration);
+        AddHistory(Text.Get(), earthvo::Utf8ToWide(voiceName_), duration);
     }
     return true;
 }
@@ -371,8 +371,9 @@ void EarthvoVm::OnGenerate() {
         Status.Set(L"Kokoro 仅支持英文，请切换 MOSS");
         return;
     }
-    if (engine_ == "moss" || !ttsEngine_ || !jobs_) {
-        Status.Set(L"MOSS 后端尚未接入，请先选择 Kokoro");
+    auto* engine = engine_ == "moss" ? mossEngine_.get() : ttsEngine_.get();
+    if (!engine || !jobs_) {
+        Status.Set(L"合成引擎不可用");
         return;
     }
 
@@ -388,7 +389,7 @@ void EarthvoVm::OnGenerate() {
     CanCancel.Set(true);
     ResetWaveform();
     UpdateProgress();
-    cancel_ = jobs_->Generate(*ttsEngine_, text, voiceName_, static_cast<float>(Speed.Get()));
+    cancel_ = jobs_->Generate(*engine, text, voiceName_, static_cast<float>(Speed.Get()));
 }
 
 void EarthvoVm::OnCancel() {

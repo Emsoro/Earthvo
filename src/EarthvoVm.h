@@ -168,6 +168,7 @@ private:
     std::vector<std::unique_ptr<wui::IPropertyObserver>> observers_;
 
     std::shared_ptr<earthvo::ITtsEngine> ttsEngine_;
+    std::shared_ptr<earthvo::ITtsEngine> mossEngine_;
     std::shared_ptr<earthvo::TtsJobManager> jobs_;
     std::unique_ptr<earthvo::WasapiPlayer> player_;
     earthvo::TtsResult lastResult_;

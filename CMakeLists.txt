@@ -77,6 +77,10 @@ set(BACKEND_SRC
     src/engine/moss/MossTokenizer.cpp
     src/engine/moss/MossTextFrontend.cpp
     src/engine/moss/MossGlobalDecoder.cpp
+    src/engine/moss/MossSampler.cpp
+    src/engine/moss/MossLocalDecoder.cpp
+    src/engine/moss/MossCodec.cpp
+    src/engine/moss/MossEngine.cpp
     src/engine/TtsJobManager.cpp
     tools/BackendSmokeTest.cpp
     tools/MossSmokeTest.cpp
