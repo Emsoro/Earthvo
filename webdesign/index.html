@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Earthvo · Local TTS Studio</title>
+<style>
+  :root{
+    --wine:#8E1B52;
+    --wine-deep:#68123C;
+    --wine-soft:#B62E6B;
+    --pink:#F7D9E8;
+    --pink-soft:#FDEEF5;
+    --cream:#FFF9FC;
+    --ink:#2C2230;
+    --muted:#8B7E8E;
+    --line:#F0DFE9;
+    --coral:#FF6F61;
+    --gold:#FFC857;
+    --green:#2FA37A;
+    --shadow:0 18px 45px rgba(104,18,60,.10);
+    --radius:clamp(18px,2.2vw,28px);
+  }
+
+  *{box-sizing:border-box;min-width:0}
+  html,body{height:100%;margin:0;overflow:hidden}
+  body{
+    color:var(--ink);
+    font-family:Inter,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    background:
+      radial-gradient(circle at 12% 8%,rgba(255,255,255,.85) 0 18%,transparent 40%),
+      radial-gradient(circle at 88% 92%,rgba(255,200,87,.14) 0 16%,transparent 42%),
+      linear-gradient(145deg,#F9EAF2 0%,#F1E6F5 52%,#F8EDF1 100%);
+    -webkit-font-smoothing:antialiased;
+  }
+  button,textarea,select,input{font-family:inherit}
+
+  .shell{
+    height:100vh;height:100dvh;
+    display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+    gap:clamp(10px,1.5vh,18px);
+    padding:clamp(12px,2vh,24px) clamp(14px,2.4vw,36px);
+    max-width:1580px;margin:0 auto;
+  }
+
+  /* ---------- top ---------- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;height:clamp(40px,5.6vh,56px)}
+  .brand{display:flex;align-items:center;gap:11px;font-weight:850;font-size:clamp(17px,2vw,23px);letter-spacing:-.6px}
+  .brand-mark{
+    width:clamp(32px,3.8vw,42px);height:clamp(32px,3.8vw,42px);border-radius:13px;
+    background:linear-gradient(135deg,var(--wine),var(--wine-soft));color:#fff;
+    display:grid;place-items:center;box-shadow:0 8px 20px rgba(142,27,82,.26);
+  }
+  .brand small{
+    font-size:9px;letter-spacing:1.4px;color:var(--muted);border:1px solid var(--line);
+    border-radius:20px;padding:4px 8px;background:rgba(255,255,255,.7);font-weight:800;
+  }
+  /* ---------- bottom status bar ---------- */
+  .statusbar{
+    background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:12px;
+    padding:6px 14px;min-height:40px;box-shadow:var(--shadow);
+    display:grid;grid-template-columns:auto minmax(0,1.6fr) repeat(3,minmax(0,1fr));
+    align-items:center;gap:12px;
+  }
+  .status-left{display:flex;align-items:center;gap:8px;min-width:0}
+  .status{
+    display:flex;align-items:center;gap:7px;background:var(--cream);border:1px solid var(--line);
+    border-radius:20px;padding:5px 10px;font-size:clamp(10px,1vw,12px);font-weight:750;color:var(--muted);
+    white-space:nowrap;
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(47,163,122,.14);flex:0 0 auto}
+  .dot.live{background:var(--coral);box-shadow:0 0 0 4px rgba(255,111,97,.16);animation:pulse 1.4s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  .icon-btn{
+    width:28px;height:28px;border-radius:9px;border:1px solid var(--line);
+    background:transparent;display:grid;place-items:center;color:var(--muted);cursor:pointer;flex:0 0 auto;
+  }
+  .icon-btn:hover{color:var(--wine);background:var(--pink-soft)}
+  .progress-group{display:flex;align-items:center;gap:10px;min-width:0}
+  .progress-group b{font-size:10px;color:var(--muted);font-weight:850;white-space:nowrap}
+  .progress-track{width:150px;max-width:100%;height:6px;border-radius:99px;background:#EDF0F6;overflow:hidden}
+  .progress-fill{height:100%;width:0;background:var(--wine);border-radius:99px;transition:width .2s}
+  .stat{font-size:clamp(10px,1vw,12px);font-weight:850;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ---------- workspace ---------- */
+  .workspace{
+    min-height:0;
+    display:grid;
+    grid-template-columns:minmax(0,1.65fr) minmax(286px,.85fr);
+    gap:clamp(10px,1.5vw,20px);
+  }
+  .stage{
+    min-height:0;min-width:0;
+    display:grid;
+    grid-template-rows:auto minmax(120px,1fr) auto;
+    gap:clamp(10px,1.4vh,16px);
+  }
+  .rail{
+    min-height:0;min-width:0;
+    display:grid;
+    grid-template-rows:auto auto minmax(0,1fr);
+    gap:clamp(10px,1.4vh,16px);
+  }
+
+  .card{
+    background:rgba(255,255,255,.94);border:1px solid rgba(255,255,255,.8);
+    border-radius:var(--radius);box-shadow:var(--shadow);
+    padding:clamp(14px,1.9vh,22px);
+    min-height:0;min-width:0;overflow:hidden;
+    display:flex;flex-direction:column;
+  }
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:clamp(8px,1.1vh,14px)}
+  .card-head h2{margin:0;font-size:clamp(13px,1.38vw,16px);font-weight:850;letter-spacing:-.2px}
+  .card-head .hint{font-size:clamp(9px,.95vw,11px);color:var(--muted);font-weight:700;white-space:nowrap}
+  .see-all{display:flex;align-items:center;gap:5px;color:var(--wine);font-size:10px;font-weight:850;cursor:pointer}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;overflow:hidden;
+    border-radius:var(--radius);
+    background:linear-gradient(135deg,var(--wine-deep) 0%,var(--wine) 58%,var(--wine-soft) 100%);
+    color:#fff;padding:clamp(16px,2.2vh,28px) clamp(18px,2.2vw,30px);
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;
+    box-shadow:0 20px 46px rgba(104,18,60,.24);
+  }
+  .hero::before,.hero::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+  .hero::before{width:280px;height:280px;right:-80px;top:-140px;background:rgba(255,255,255,.10)}
+  .hero::after{width:210px;height:210px;right:92px;bottom:-150px;background:rgba(255,200,87,.14)}
+  .hero>*{position:relative;z-index:1}
+  .eyebrow{font-size:clamp(8px,.9vw,10px);letter-spacing:1.8px;color:#FFD9EA;font-weight:850;margin:0 0 8px}
+  .hero h1{font-size:clamp(22px,3.1vh,36px);line-height:1.12;margin:0 0 8px;letter-spacing:-1px;font-weight:850}
+  .hero p{margin:0;color:#F0C9DC;font-size:clamp(10px,1.1vw,13px);line-height:1.5;max-width:520px}
+  .hero-actions{display:flex;gap:9px;margin-top:13px;flex-wrap:wrap}
+  .btn{
+    border:0;border-radius:12px;padding:9px 16px;font-size:clamp(11px,1.15vw,13px);font-weight:850;
+    cursor:pointer;transition:.15s;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-light{background:#fff;color:var(--wine-deep);min-width:112px}
+  .btn-light:hover{background:#FFF1F7}
+  .btn-ghost{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.28)}
+  .btn-ghost:disabled{opacity:.38;cursor:not-allowed}
+  .sticker{
+    position:absolute;right:22px;top:20px;z-index:2;
+    background:var(--gold);color:#5A3A00;border-radius:10px;padding:5px 9px;
+    font-size:9px;letter-spacing:.8px;font-weight:900;transform:rotate(7deg);box-shadow:0 8px 16px rgba(0,0,0,.12);
+  }
+  .ring{
+    width:clamp(76px,11vh,108px);height:clamp(76px,11vh,108px);border-radius:50%;
+    background:conic-gradient(#fff 0 100%,rgba(255,255,255,.16) 100%);
+    display:grid;place-items:center;position:relative;flex:0 0 auto;
+  }
+  .ring::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--wine)}
+  .ring-inner{position:relative;z-index:1;text-align:center}
+  .ring-inner strong{display:block;font-size:clamp(17px,2.3vh,25px);line-height:1}
+  .ring-inner small{display:block;margin-top:4px;font-size:8px;letter-spacing:1.2px;color:#F0C9DC}
+
+  /* ---------- text ---------- */
+  .input-card{flex:1}
+  .composer{
+    position:relative;flex:1;min-height:0;
+    border:1px solid var(--line);border-radius:16px;background:var(--cream);
+    padding:clamp(10px,1.4vh,14px);overflow:hidden;
+  }
+  .composer:focus-within{border-color:var(--wine-soft);background:#fff}
+  .composer textarea{
+    width:100%;height:100%;resize:none;border:0;outline:0;background:transparent;
+    font-size:clamp(12px,1.25vw,14px);line-height:1.6;color:var(--ink);
+  }
+  .composer textarea.warn{background:#FFF4F4}
+  .composer-bar{display:flex;align-items:center;gap:7px;margin-top:8px;flex-wrap:wrap}
+  .chip{
+    border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:20px;
+    padding:6px 10px;font-size:10px;font-weight:800;cursor:pointer;
+  }
+  .chip:hover{border-color:var(--wine);color:var(--wine)}
+  .chip.primary{background:var(--pink-soft);color:var(--wine);border-color:#F3C9DE}
+  .composer-count{margin-left:auto;font-size:10px;color:var(--muted);font-weight:700}
+
+  /* ---------- player ---------- */
+  .player-card{flex:0 0 auto}
+  .wave-box{
+    border-radius:16px;background:linear-gradient(135deg,#FFF6FA,#F8ECF3);
+    border:1px solid var(--line);padding:clamp(10px,1.4vh,15px);
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+  }
+  .wave{height:clamp(48px,7.2vh,74px);display:flex;align-items:center;gap:2px;overflow:hidden}
+  .wave i{flex:1;min-width:2px;max-width:6px;border-radius:5px;background:linear-gradient(180deg,var(--wine-soft),var(--wine));opacity:.88;transition:height .18s}
+  .time-box{text-align:right;white-space:nowrap}
+  .time-box strong{display:block;font-size:clamp(15px,1.8vw,20px);letter-spacing:-.4px;color:var(--wine-deep)}
+  .time-box span{font-size:10px;color:var(--muted);font-weight:700}
+  .transport{display:flex;align-items:center;gap:8px;margin-top:clamp(8px,1.1vh,12px)}
+  .play{
+    width:clamp(34px,4vw,42px);height:clamp(34px,4vw,42px);border-radius:12px;border:0;
+    background:var(--wine);color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
+  }
+  .mini{
+    border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 10px;
+    font-size:10px;font-weight:800;color:var(--wine);cursor:pointer;
+  }
+  .mini.soft{color:var(--muted)}
+  .fmt{display:flex;background:var(--pink-soft);border-radius:10px;padding:3px;gap:2px}
+  .fmt button{
+    border:0;border-radius:8px;background:transparent;padding:5px 8px;
+    font-size:9px;font-weight:900;color:var(--muted);cursor:pointer;
+  }
+  .fmt button.active{background:#fff;color:var(--wine);box-shadow:0 3px 8px rgba(142,27,82,.12)}
+  .transport .spacer{flex:1}
+  .transport .hint{font-size:10px;color:var(--muted);font-weight:700;white-space:nowrap}
+
+  /* ---------- rail ---------- */
+  .engine-card{flex:0 0 auto}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--pink-soft);border-radius:14px;padding:4px;margin-bottom:10px}
+  .tabs button{
+    border:0;border-radius:11px;background:transparent;padding:8px 4px;
+    font-size:11px;font-weight:850;color:var(--muted);cursor:pointer;
+  }
+  .tabs button.active{background:#fff;color:var(--wine);box-shadow:0 5px 14px rgba(142,27,82,.12)}
+  .voice-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px;padding-right:3px}
+  .voice{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:center;
+    border:1px solid var(--line);border-radius:13px;background:#fff;padding:9px 10px;cursor:pointer;text-align:left;
+  }
+  .voice:hover{border-color:var(--wine-soft)}
+  .voice.active{border-color:var(--wine);background:var(--pink-soft)}
+  .avatar{
+    width:30px;height:30px;border-radius:10px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--wine),var(--wine-soft));color:#fff;font-size:11px;font-weight:900;
+  }
+  .avatar.gold{background:linear-gradient(135deg,#FFB020,var(--gold));color:#5A3A00}
+  .avatar.blue{background:linear-gradient(135deg,#4C7BFF,#7CA8FF)}
+  .voice-name{font-size:11px;font-weight:850;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .voice-meta{font-size:9px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .voice-tag{font-size:8px;font-weight:900;letter-spacing:.5px;color:var(--wine);background:#fff;border:1px solid var(--line);border-radius:20px;padding:4px 6px}
+
+  .settings-card{flex:0 0 auto}
+  .langs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;background:var(--pink-soft);border-radius:12px;padding:4px;margin-bottom:10px}
+  .langs button{border:0;background:transparent;border-radius:9px;padding:7px 3px;font-size:10px;font-weight:850;color:var(--muted);cursor:pointer}
+  .langs button.active{background:#fff;color:var(--wine);box-shadow:0 4px 10px rgba(142,27,82,.10)}
+  .langs button:disabled{opacity:.32;cursor:not-allowed}
+  .setting-row{display:flex;align-items:center;gap:9px;margin-top:8px}
+  .setting-row label{font-size:10px;color:var(--muted);font-weight:800;white-space:nowrap}
+  .setting-row input[type=range]{flex:1;accent-color:var(--wine)}
+  .speed-val{font-size:10px;font-weight:900;color:var(--wine);min-width:36px;text-align:right}
+  .prompt{
+    margin-top:9px;border:1px dashed #E5BFD2;border-radius:12px;background:var(--cream);
+    padding:9px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    font-size:10px;font-weight:800;color:var(--wine);cursor:pointer;
+  }
+  .prompt span{color:var(--muted);font-weight:700;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prompt.disabled{opacity:.42;cursor:not-allowed}
+  .warn-note{
+    display:none;margin-top:8px;border-radius:10px;background:#FFF3F3;border:1px solid #FFD6D6;
+    color:#A62E32;padding:8px 10px;font-size:10px;font-weight:800;
+  }
+  .warn-note.show{display:block}
+
+  .history-card{flex:1;min-height:0}
+  .history-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:3px}
+  .clip{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:center;
+    border-bottom:1px solid var(--line);padding-bottom:8px;
+  }
+  .clip-dot{width:8px;height:8px;border-radius:50%;background:var(--wine-soft)}
+  .clip.latest .clip-dot{background:var(--gold);box-shadow:0 0 0 4px rgba(255,200,87,.2)}
+  .clip-text{font-size:11px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .clip-meta{font-size:9px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .clip-time{font-size:10px;font-weight:900;color:var(--wine)}
+  .empty{font-size:11px;color:var(--muted);text-align:center;margin:auto}
+
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);
+    background:var(--wine-deep);color:#fff;border-radius:12px;padding:10px 16px;
+    font-size:12px;font-weight:800;opacity:0;pointer-events:none;transition:.2s;z-index:40;
+    box-shadow:0 14px 30px rgba(104,18,60,.26);
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- voiceprint modal ---------- */
+  .modal-backdrop{
+    position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+    padding:clamp(12px,3vh,28px);background:rgba(52,27,44,.42);backdrop-filter:blur(6px);
+  }
+  .modal-backdrop.show{display:flex}
+  .modal{
+    width:min(650px,100%);max-height:min(88vh,740px);overflow:auto;
+    background:#fff;border-radius:26px;box-shadow:0 30px 70px rgba(64,15,43,.28);
+  }
+  .modal-head{
+    position:relative;padding:18px 22px;color:#fff;
+    background:linear-gradient(135deg,var(--wine-deep),var(--wine-soft));
+  }
+  .modal-head h3{margin:0 0 5px;font-size:18px;letter-spacing:-.4px}
+  .modal-head p{margin:0;color:#F0C9DC;font-size:11px;line-height:1.5}
+  .modal-close{
+    position:absolute;right:16px;top:16px;width:30px;height:30px;border-radius:10px;
+    border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;
+    display:grid;place-items:center;cursor:pointer;font-size:18px;line-height:1;
+  }
+  .modal-body{padding:clamp(14px,2vh,20px) clamp(16px,2.2vw,24px)}
+  .modal-section{margin-bottom:16px}
+  .modal-section h4{margin:0 0 9px;font-size:12px;font-weight:900;color:var(--wine-deep)}
+  .dropzone{
+    border:1.5px dashed #E5BFD2;border-radius:16px;background:var(--cream);
+    padding:15px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:.15s;
+  }
+  .dropzone:hover,.dropzone.drag{border-color:var(--wine);background:var(--pink-soft)}
+  .drop-icon{
+    width:38px;height:38px;border-radius:12px;flex:0 0 auto;display:grid;place-items:center;
+    background:var(--pink);color:var(--wine);font-size:17px;font-weight:900;
+  }
+  .drop-title{font-size:12px;font-weight:850;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .drop-meta{font-size:10px;color:var(--muted);margin-top:3px}
+  .vp-wave{height:38px;display:flex;align-items:center;gap:2px;margin-top:9px;overflow:hidden}
+  .vp-wave i{flex:1;min-width:2px;max-width:5px;border-radius:4px;background:linear-gradient(180deg,var(--wine-soft),var(--wine))}
+  .vp-wave:empty{display:none}
+  .field-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end}
+  .field label{display:block;font-size:10px;font-weight:800;color:var(--muted);margin-bottom:5px}
+  .field input[type=text]{
+    width:100%;border:1px solid var(--line);border-radius:11px;padding:9px 10px;
+    font-size:11px;font-weight:700;color:var(--ink);outline:none;background:#fff;
+  }
+  .field input[type=text]:focus{border-color:var(--wine-soft)}
+  .checkline{display:flex;align-items:flex-start;gap:8px;margin-top:11px;font-size:10px;color:var(--muted);line-height:1.5}
+  .checkline input{accent-color:var(--wine);margin-top:1px}
+  .checkline b{color:var(--wine-deep)}
+  .modal-actions{display:flex;gap:8px;margin-top:12px}
+  .btn-wine,.btn-soft{
+    border:0;border-radius:11px;padding:9px 14px;font-size:11px;font-weight:850;cursor:pointer;
+  }
+  .btn-wine{background:var(--wine);color:#fff}
+  .btn-wine:disabled{opacity:.4;cursor:not-allowed}
+  .btn-soft{background:var(--pink-soft);color:var(--wine)}
+  .vp-list{display:flex;flex-direction:column;gap:8px;max-height:190px;overflow:auto;padding-right:3px}
+  .vp-item{
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:9px;align-items:center;
+    border:1px solid var(--line);border-radius:13px;padding:9px 10px;background:#fff;
+  }
+  .vp-item.active{border-color:var(--wine);background:var(--pink-soft)}
+  .vp-avatar{
+    width:28px;height:28px;border-radius:9px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--wine),var(--wine-soft));color:#fff;font-size:10px;font-weight:900;
+  }
+  .vp-name{font-size:11px;font-weight:850;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vp-meta{font-size:9px;color:var(--muted);margin-top:2px}
+  .vp-use,.vp-del{border:0;background:transparent;cursor:pointer;font-size:10px;font-weight:850;color:var(--muted)}
+  .vp-use{color:var(--wine)}
+  .vp-use.active{color:var(--green)}
+  .vp-del:hover{color:var(--coral)}
+  .vp-empty{font-size:10px;color:var(--muted);padding:10px 0;text-align:center}
+
+  @media (max-width:1050px){
+    .workspace{grid-template-columns:minmax(0,1fr) minmax(250px,42%)}
+    .transport .hint{display:none}
+    .statusbar{gap:8px;padding:6px 10px}
+    .progress-track{width:110px}
+  }
+  @media (max-width:820px){
+    html,body{overflow:auto}
+    .shell{height:auto;min-height:100dvh;grid-template-rows:auto auto auto}
+    .workspace,.stage,.rail{grid-template-columns:1fr;grid-template-rows:none}
+    .card,.hero{min-height:170px}
+    .rail{grid-template-rows:none}
+  }
+  @media (max-width:600px){
+    .statusbar{grid-template-columns:auto minmax(0,1fr);row-gap:6px}
+    .progress-group{grid-column:1 / -1}
+    .progress-track{width:100%}
+    .stat{font-size:10px}
+  }
+  @media (max-height:720px){
+    .hero{padding:14px 18px}
+    .hero h1{font-size:22px;margin-bottom:4px}
+    .hero p{display:none}
+    .hero-actions{margin-top:8px}
+    .ring{width:68px;height:68px}
+    .card{padding:12px 14px}
+    .wave{height:42px}
+    .composer-count{display:none}
+    .statusbar{min-height:34px;padding:4px 12px}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">E</div>
+      Earthvo <small>LOCAL TTS STUDIO</small>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage">
+      <section class="hero">
+        <span class="sticker">100% LOCAL</span>
+        <div>
+          <p class="eyebrow">TEXT · VOICE · WAVEFORM</p>
+          <h1>把文字，读成<br>你想要的声音</h1>
+          <p>MOSS-TTS-Nano 负责中文与声音克隆，Kokoro-82M 负责英文快速合成。全部在本机 CPU 完成。</p>
+          <div class="hero-actions">
+            <button class="btn btn-light" id="generateBtn">开始生成</button>
+            <button class="btn btn-ghost" id="cancelBtn" disabled>取消</button>
+          </div>
+        </div>
+        <div class="ring" id="ring"><div class="ring-inner"><strong id="ringText">READY</strong><small id="ringSmall">CPU</small></div></div>
+      </section>
+
+      <section class="card input-card">
+        <div class="card-head"><h2>01 / 输入文本</h2><span class="hint">自动分句 · 长文本友好</span></div>
+        <div class="composer">
+          <textarea id="textInput" placeholder="在这里输入要合成的文本…">欢迎使用 Earthvo。这是一款完全本地运行的语音合成工作台，支持中文与英文。</textarea>
+          <div class="composer-bar">
+            <button class="chip primary" id="zhSample">中文示例</button>
+            <button class="chip" id="enSample">英文示例</button>
+            <button class="chip" id="clearText">清空</button>
+            <span class="composer-count" id="charCount">39 字</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card player-card">
+        <div class="card-head"><h2>02 / 试听与导出</h2><span class="hint" id="playerHint">等待生成</span></div>
+        <div class="wave-box">
+          <div class="wave" id="wave"></div>
+          <div class="time-box"><strong id="waveTime">00:00</strong><span id="waveRate">48 kHz · Stereo</span></div>
+        </div>
+        <div class="transport">
+          <button class="play" id="playBtn" title="播放">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7Z"/></svg>
+          </button>
+          <button class="mini" id="pauseBtn">暂停</button>
+          <button class="mini soft" id="stopBtn">停止</button>
+          <div class="spacer"></div>
+          <div class="fmt" id="exportFormat">
+            <button class="active" data-fmt="wav">WAV</button>
+            <button data-fmt="aac">AAC</button>
+          </div>
+          <button class="mini" id="exportBtn">导出 WAV</button>
+          <span class="hint" id="transportHint">未生成音频</span>
+        </div>
+      </section>
+    </section>
+
+    <aside class="rail">
+      <section class="card engine-card">
+        <div class="card-head"><h2>03 / 选择引擎</h2><span class="hint" id="engineHint">中文 / 多语言</span></div>
+        <div class="tabs" id="engineTabs">
+          <button class="active" data-engine="moss">MOSS</button>
+          <button data-engine="kokoro">Kokoro</button>
+        </div>
+        <div class="voice-list" id="voiceList"></div>
+      </section>
+
+      <section class="card settings-card">
+        <div class="card-head"><h2>声音参数</h2><span class="hint">实时生效</span></div>
+        <div class="langs" id="langs">
+          <button class="active" data-lang="auto">自动</button>
+          <button data-lang="zh">中文</button>
+          <button data-lang="en">English</button>
+        </div>
+        <div class="setting-row">
+          <label>语速</label>
+          <input type="range" id="speed" min="0.6" max="1.6" step="0.05" value="1">
+          <span class="speed-val" id="speedVal">1.00x</span>
+        </div>
+        <button class="prompt" id="promptBtn">MOSS 声纹库 <span id="promptName">未添加克隆声纹</span></button>
+        <div class="warn-note" id="warnNote">Kokoro 仅支持英文，中文请使用 MOSS</div>
+      </section>
+
+      <section class="card history-card">
+        <div class="card-head"><h2>最近生成</h2><span class="see-all" id="demoBtn">演示 <span>›</span></span></div>
+        <div class="history-list" id="historyList"><div class="empty">生成完成后显示在这里</div></div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status-left">
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">模型就绪</span></div>
+      <button class="icon-btn" id="settingsBtn" title="设置" aria-label="设置">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+    <div class="progress-group">
+      <b>生成进度</b>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div class="stat" id="engineStat">MOSS</div>
+    <div class="stat" id="rtfStat">—</div>
+    <div class="stat" id="srStat">48 kHz · Stereo</div>
+  </footer>
+</div>
+
+<div class="modal-backdrop" id="voiceModal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
+    <div class="modal-head">
+      <button class="modal-close" id="closeVoiceModal" aria-label="关闭">×</button>
+      <h3 id="voiceModalTitle">MOSS 声纹库</h3>
+      <p>添加参考音频生成克隆声纹。仅用于你拥有合法使用权的声音。</p>
+    </div>
+    <div class="modal-body">
+      <div class="modal-section">
+        <h4>添加克隆声纹</h4>
+        <div class="dropzone" id="dropzone">
+          <div class="drop-icon">WAV</div>
+          <div style="min-width:0;flex:1">
+            <div class="drop-title" id="dropTitle">拖入或点击选择参考音频</div>
+            <div class="drop-meta" id="dropMeta">建议 3–10 秒清晰人声 · 48 kHz / WAV 最佳</div>
+          </div>
+        </div>
+        <input type="file" id="voiceFile" accept="audio/*" hidden>
+        <div class="vp-wave" id="voicePreview"></div>
+        <div class="field-row" style="margin-top:10px">
+          <div class="field">
+            <label>声纹名称</label>
+            <input type="text" id="voiceName" placeholder="例如：我的中文旁白">
+          </div>
+          <button class="btn-soft" id="analyzeBtn" disabled>分析音频</button>
+        </div>
+        <label class="checkline">
+          <input type="checkbox" id="consentCheck">
+          <span>我确认拥有该参考音频的合法使用权，并同意 Earthvo 在本机生成对应声纹。<b>禁止用于冒充他人。</b></span>
+        </label>
+        <div class="modal-actions">
+          <button class="btn-wine" id="saveVoiceBtn" disabled>保存声纹</button>
+          <button class="btn-soft" id="resetVoiceBtn">重置</button>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <h4>已保存声纹</h4>
+        <div class="vp-list" id="voiceprintList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const voiceData={
+    moss:[
+      {n:"自然女声",m:"zh-CN · 内置音色",tag:"中文",cls:""},
+      {n:"自然男声",m:"zh-CN · 内置音色",tag:"中文",cls:"blue"},
+      {n:"参考音频克隆",m:"3–10 秒清晰人声",tag:"克隆",cls:"gold"}
+    ],
+    kokoro:[
+      {n:"af_heart",m:"US · Female · A级",tag:"EN",cls:""},
+      {n:"af_bella",m:"US · Female",tag:"EN",cls:""},
+      {n:"am_adam",m:"US · Male",tag:"EN",cls:"blue"},
+      {n:"bf_alice",m:"UK · Female",tag:"EN",cls:"gold"},
+      {n:"bm_george",m:"UK · Male",tag:"EN",cls:"blue"}
+    ]
+  };
+
+  const state={
+    engine:"moss",voice:"自然女声",speed:1,progress:0,busy:false,timer:null,playTimer:null,
+    voiceprints:[],activeVoiceprint:null,voiceFile:null,analyzed:false,voiceTimer:null,
+    exportFormat:"wav"
+  };
+
+  function toast(msg){
+    const el=$('toast');el.textContent=msg;el.classList.add('show');
+    clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2100);
+  }
+
+  function openVoiceModal(){
+    if(state.engine!=='moss')return;
+    $('voiceModal').classList.add('show');
+    $('voiceModal').setAttribute('aria-hidden','false');
+    renderVoiceprints();
+  }
+  function closeVoiceModal(){
+    $('voiceModal').classList.remove('show');
+    $('voiceModal').setAttribute('aria-hidden','true');
+    clearInterval(state.voiceTimer);state.voiceTimer=null;
+  }
+
+  function renderVoicePreview(){
+    const w=$('voicePreview');w.innerHTML='';
+    for(let i=0;i<48;i++){
+      const b=document.createElement('i');b.style.height=(12+Math.random()*76).toFixed(0)+'%';w.appendChild(b);
+    }
+  }
+
+  function renderVoiceprints(){
+    const list=$('voiceprintList');list.innerHTML='';
+    if(!state.voiceprints.length){
+      const e=document.createElement('div');e.className='vp-empty';e.textContent='还没有保存声纹，添加一个参考音频开始。';list.appendChild(e);return;
+    }
+    state.voiceprints.forEach(vp=>{
+      const row=document.createElement('div');row.className='vp-item'+(state.activeVoiceprint&&state.activeVoiceprint.id===vp.id?' active':'');
+      const av=document.createElement('span');av.className='vp-avatar';av.textContent=vp.name.slice(0,1).toUpperCase();
+      const info=document.createElement('span');
+      const n=document.createElement('div');n.className='vp-name';n.textContent=vp.name;
+      const m=document.createElement('div');m.className='vp-meta';m.textContent=vp.meta;
+      info.appendChild(n);info.appendChild(m);
+      const use=document.createElement('button');use.className='vp-use'+(state.activeVoiceprint&&state.activeVoiceprint.id===vp.id?' active':'');
+      use.textContent=state.activeVoiceprint&&state.activeVoiceprint.id===vp.id?'使用中':'选用';
+      use.addEventListener('click',()=>selectVoiceprint(vp.id));
+      const del=document.createElement('button');del.className='vp-del';del.textContent='删除';
+      del.addEventListener('click',()=>deleteVoiceprint(vp.id));
+      row.appendChild(av);row.appendChild(info);row.appendChild(use);row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  function updateVoiceprintLabel(){
+    $('promptName').textContent=state.activeVoiceprint?state.activeVoiceprint.name:'未添加克隆声纹';
+    renderVoices(state.engine,true);
+  }
+
+  function handleVoiceFile(file){
+    if(!file)return;
+    clearInterval(state.voiceTimer);state.voiceTimer=null;
+    state.voiceFile=file;state.analyzed=false;
+    $('dropTitle').textContent=file.name;
+    $('dropMeta').textContent='已选择 · 等待分析 · 建议 3–10 秒清晰人声';
+    $('analyzeBtn').disabled=false;$('analyzeBtn').textContent='分析音频';
+    $('saveVoiceBtn').disabled=true;
+    renderVoicePreview();
+  }
+
+  function analyzeVoice(){
+    if(!state.voiceFile||state.voiceTimer)return;
+    let p=0;$('analyzeBtn').disabled=true;
+    state.voiceTimer=setInterval(()=>{
+      p=Math.min(100,p+12);
+      $('analyzeBtn').textContent='分析中 '+p+'%';
+      if(p>=100){
+        clearInterval(state.voiceTimer);state.voiceTimer=null;
+        state.analyzed=true;$('analyzeBtn').textContent='分析完成';
+        $('dropMeta').textContent='分析完成 · 6.4s · 48 kHz · 16 RVQ';
+        $('saveVoiceBtn').disabled=false;
+      }
+    },140);
+  }
+
+  function resetVoiceForm(){
+    clearInterval(state.voiceTimer);state.voiceTimer=null;
+    state.voiceFile=null;state.analyzed=false;
+    $('voiceFile').value='';
+    $('dropTitle').textContent='拖入或点击选择参考音频';
+    $('dropMeta').textContent='建议 3–10 秒清晰人声 · 48 kHz / WAV 最佳';
+    $('voiceName').value='';$('consentCheck').checked=false;
+    $('analyzeBtn').disabled=true;$('analyzeBtn').textContent='分析音频';
+    $('saveVoiceBtn').disabled=true;$('voicePreview').innerHTML='';
+  }
+
+  function saveVoiceprint(){
+    if(!state.analyzed){toast('请先分析参考音频');return}
+    if(!$('consentCheck').checked){toast('请先确认声音使用权');return}
+    const fallback=state.voiceFile.name.replace(/\.[^.]+$/,'')+' 声纹';
+    const name=$('voiceName').value.trim()||fallback;
+    const vp={id:Date.now(),name,meta:'6.4s · 48 kHz · 本机分析'};
+    state.voiceprints.unshift(vp);state.activeVoiceprint=vp;state.voice='参考音频克隆';
+    updateVoiceprintLabel();resetVoiceForm();closeVoiceModal();toast('声纹已保存并设为当前');
+  }
+
+  function selectVoiceprint(id){
+    const vp=state.voiceprints.find(v=>v.id===id);if(!vp)return;
+    state.activeVoiceprint=vp;state.voice='参考音频克隆';
+    updateVoiceprintLabel();renderVoiceprints();toast('已切换声纹：'+vp.name);
+  }
+
+  function deleteVoiceprint(id){
+    state.voiceprints=state.voiceprints.filter(v=>v.id!==id);
+    if(state.activeVoiceprint&&state.activeVoiceprint.id===id){
+      state.activeVoiceprint=state.voiceprints[0]||null;
+      if(!state.activeVoiceprint&&state.voice==='参考音频克隆')state.voice='自然女声';
+    }
+    updateVoiceprintLabel();renderVoiceprints();toast('声纹已删除');
+  }
+
+  function renderVoices(engine,preserve){
+    if(!preserve)state.voice=voiceData[engine][0].n;
+    const list=$('voiceList');list.innerHTML='';
+    voiceData[engine].forEach(v=>{
+      const b=document.createElement('button');b.className='voice'+(v.n===state.voice?' active':'');
+      const a=document.createElement('span');a.className='avatar '+v.cls;a.textContent=v.n.slice(0,1).toUpperCase();
+      const m=document.createElement('span');
+      const name=document.createElement('div');name.className='voice-name';name.textContent=v.n;
+      const meta=document.createElement('div');meta.className='voice-meta';
+      meta.textContent=(v.n==='参考音频克隆'&&state.activeVoiceprint)?'当前：'+state.activeVoiceprint.name:v.m;
+      m.appendChild(name);m.appendChild(meta);
+      const tag=document.createElement('span');tag.className='voice-tag';tag.textContent=v.tag;
+      b.appendChild(a);b.appendChild(m);b.appendChild(tag);
+      b.addEventListener('click',()=>{
+        list.querySelectorAll('.voice').forEach(x=>x.classList.remove('active'));b.classList.add('active');state.voice=v.n;
+        if(v.n==='参考音频克隆')openVoiceModal();
+      });
+      list.appendChild(b);
+    });
+  }
+
+  function setEngine(engine){
+    state.engine=engine;
+    $('engineTabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.engine===engine));
+    $('engineHint').textContent=engine==='moss'?'中文 / 多语言':'仅英文';
+    const zh=$('langs').querySelector('[data-lang="zh"]');
+    const en=$('langs').querySelector('[data-lang="en"]');
+    const auto=$('langs').querySelector('[data-lang="auto"]');
+    if(engine==='kokoro'){
+      zh.disabled=true;en.classList.add('active');auto.classList.remove('active');zh.classList.remove('active');
+      $('promptBtn').classList.add('disabled');$('waveRate').textContent='24 kHz · Mono';
+      $('srStat').textContent='24 kHz · Mono';
+      closeVoiceModal();
+    }else{
+      zh.disabled=false;auto.classList.add('active');en.classList.remove('active');zh.classList.remove('active');
+      $('promptBtn').classList.remove('disabled');$('waveRate').textContent='48 kHz · Stereo';
+      $('srStat').textContent='48 kHz · Stereo';
+    }
+    $('engineStat').textContent=engine.toUpperCase();
+    $('warnNote').classList.remove('show');
+    renderVoices(engine);
+    updateVoiceprintLabel();
+  }
+
+  function setProgress(p){
+    state.progress=p;
+    $('progressFill').style.width=p+'%';
+    $('ring').style.background='conic-gradient(#fff 0 '+p+'%,rgba(255,255,255,.16) '+p+'%)';
+    $('ringText').textContent=p>0?Math.round(p)+'%':'READY';
+    $('ringSmall').textContent=p>=100?'DONE':p>0?'RUNNING':'CPU';
+  }
+
+  function renderWave(){
+    const w=$('wave');w.innerHTML='';
+    for(let i=0;i<66;i++){
+      const b=document.createElement('i');b.style.height=(10+Math.random()*80).toFixed(0)+'%';w.appendChild(b);
+    }
+  }
+  function animateWave(){[...$('wave').children].forEach(b=>b.style.height=(10+Math.random()*80).toFixed(0)+'%')}
+
+  function updateCount(){$('charCount').textContent=$('textInput').value.length+' 字'}
+  $('textInput').addEventListener('input',updateCount);updateCount();
+
+  function addHistory(text,engine,voice,dur){
+    const list=$('historyList');const ph=list.querySelector('.empty');if(ph)ph.remove();
+    list.querySelectorAll('.latest').forEach(n=>n.classList.remove('latest'));
+    const div=document.createElement('div');div.className='clip latest';
+    const dot=document.createElement('span');dot.className='clip-dot';
+    const main=document.createElement('div');
+    const t=document.createElement('div');t.className='clip-text';t.textContent=text;
+    const m=document.createElement('div');m.className='clip-meta';m.textContent=engine.toUpperCase()+' · '+voice+' · '+new Date().toTimeString().slice(0,5);
+    main.appendChild(t);main.appendChild(m);
+    const time=document.createElement('span');time.className='clip-time';time.textContent=dur;
+    div.appendChild(dot);div.appendChild(main);div.appendChild(time);
+    list.insertBefore(div,list.firstChild);
+    while(list.children.length>5)list.removeChild(list.lastElementChild);
+  }
+
+  $('generateBtn').addEventListener('click',()=>{
+    if(state.busy)return;
+    const text=$('textInput').value.trim();
+    if(!text){$('textInput').style.background='#FFF4F4';toast('请先输入文本');setTimeout(()=>$('textInput').style.background='',900);return}
+    if(state.engine==='kokoro'&&/[\u4e00-\u9fff]/.test(text)){$('warnNote').classList.add('show');toast('Kokoro 仅支持英文，请切换 MOSS');return}
+    if(state.engine==='moss'&&state.voice==='参考音频克隆'&&!state.activeVoiceprint){
+      openVoiceModal();toast('请先添加或选择克隆声纹');return;
+    }
+    state.busy=true;$('generateBtn').disabled=true;$('cancelBtn').disabled=false;
+    $('statusDot').classList.add('live');$('statusText').textContent='生成中…';$('playerHint').textContent='合成中';$('transportHint').textContent='合成中';
+    setProgress(0);
+    clearInterval(state.timer);
+    state.timer=setInterval(()=>{
+      const n=Math.min(100,state.progress+5+Math.random()*8);setProgress(n);animateWave();
+      if(n>=100){
+        clearInterval(state.timer);state.busy=false;
+        $('generateBtn').disabled=false;$('cancelBtn').disabled=true;
+        $('statusDot').classList.remove('live');$('statusText').textContent='模型就绪';
+        $('playerHint').textContent='可播放';$('transportHint').textContent='可播放最新音频';
+        const sec=Math.max(2,Math.round(text.length/(state.engine==='moss'?10:15)));
+        const dur='00:'+String(sec).padStart(2,'0');
+        $('waveTime').textContent=dur;
+        const voiceLabel=state.voice==='参考音频克隆'&&state.activeVoiceprint?'克隆:'+state.activeVoiceprint.name:state.voice;
+        renderWave();addHistory(text,state.engine,voiceLabel,dur);
+        $('rtfStat').textContent=(0.32+Math.random()*0.22).toFixed(2);
+        toast('生成完成');
+      }
+    },240);
+  });
+
+  $('cancelBtn').addEventListener('click',()=>{
+    if(!state.busy)return;
+    clearInterval(state.timer);state.busy=false;
+    $('generateBtn').disabled=false;$('cancelBtn').disabled=true;
+    $('statusDot').classList.remove('live');$('statusText').textContent='已取消';$('playerHint').textContent='已取消';$('transportHint').textContent='生成已取消';
+    setProgress(0);
+  });
+
+  $('playBtn').addEventListener('click',()=>{
+    if(state.progress<100){toast('请先生成音频');return}
+    $('statusDot').classList.add('live');$('statusText').textContent='播放中…';$('transportHint').textContent='播放中';
+    clearInterval(state.playTimer);let p=0;
+    state.playTimer=setInterval(()=>{p+=4;animateWave();if(p>=100){clearInterval(state.playTimer);$('statusDot').classList.remove('live');$('statusText').textContent='模型就绪';$('transportHint').textContent='播放结束'}},110);
+  });
+  $('pauseBtn').addEventListener('click',()=>{clearInterval(state.playTimer);$('statusDot').classList.remove('live');$('statusText').textContent='已暂停';$('transportHint').textContent='播放已暂停'});
+  $('stopBtn').addEventListener('click',()=>{clearInterval(state.playTimer);$('statusDot').classList.remove('live');$('statusText').textContent='模型就绪';$('transportHint').textContent='播放已停止'});
+
+  $('engineTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setEngine(b.dataset.engine)});
+  $('langs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;$('langs').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));$('warnNote').classList.remove('show')});
+  $('speed').addEventListener('input',e=>{$('speedVal').textContent=parseFloat(e.target.value).toFixed(2)+'x';state.speed=parseFloat(e.target.value)});
+
+  $('zhSample').addEventListener('click',()=>{$('textInput').value='欢迎使用 Earthvo。中文合成由 MOSS-TTS-Nano 完成，支持自然语音与声音克隆。';updateCount()});
+  $('enSample').addEventListener('click',()=>{$('textInput').value='Life is like a box of chocolates. You never know what you are gonna get.';updateCount()});
+  $('clearText').addEventListener('click',()=>{$('textInput').value='';updateCount();$('textInput').focus()});
+  $('promptBtn').addEventListener('click',openVoiceModal);
+  $('settingsBtn').addEventListener('click',()=>toast('设置面板（原型占位）'));
+  $('closeVoiceModal').addEventListener('click',closeVoiceModal);
+  $('voiceModal').addEventListener('click',e=>{if(e.target===$('voiceModal'))closeVoiceModal()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeVoiceModal()});
+
+  $('dropzone').addEventListener('click',()=>$('voiceFile').click());
+  $('voiceFile').addEventListener('change',e=>handleVoiceFile(e.target.files[0]));
+  $('dropzone').addEventListener('dragover',e=>{e.preventDefault();$('dropzone').classList.add('drag')});
+  $('dropzone').addEventListener('dragleave',()=>$('dropzone').classList.remove('drag'));
+  $('dropzone').addEventListener('drop',e=>{
+    e.preventDefault();$('dropzone').classList.remove('drag');
+    handleVoiceFile(e.dataTransfer.files[0]);
+  });
+  $('analyzeBtn').addEventListener('click',analyzeVoice);
+  $('saveVoiceBtn').addEventListener('click',saveVoiceprint);
+  $('resetVoiceBtn').addEventListener('click',resetVoiceForm);
+
+  $('demoBtn').addEventListener('click',()=>{
+    const seq=state.engine==='moss'?['会议将在五分钟后开始。','请提前准备好你的问题。','感谢大家今天的参与。']:['The meeting will start in five minutes.','Please prepare your questions in advance.','Thanks everyone for joining today.'];
+    seq.forEach((s,i)=>setTimeout(()=>addHistory(s,state.engine,'演示音色','00:03'),i*650));
+    $('waveTime').textContent='00:09';renderWave();toast('演示记录已添加');
+  });
+
+  $('exportFormat').addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    state.exportFormat=b.dataset.fmt;
+    $('exportFormat').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+    $('exportBtn').textContent=state.exportFormat==='wav'?'导出 WAV':'导出 AAC';
+    $('transportHint').textContent=state.exportFormat==='wav'?'无损导出':'有损压缩 · 192 kbps';
+  });
+
+  $('exportBtn').addEventListener('click',()=>{
+    if(state.progress<100){toast('请先生成音频');return}
+    const ext=state.exportFormat==='wav'?'wav':'m4a';
+    const lines=[...$('historyList').querySelectorAll('.clip')].map(n=>n.querySelector('.clip-meta').textContent+'\n'+n.querySelector('.clip-text').textContent).join('\n\n')||'暂无生成记录';
+    const blob=new Blob(['Earthvo '+ext.toUpperCase()+' export（原型占位）\n\n'+lines],{type:'text/plain;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Earthvo_生成记录.'+ext;a.click();URL.revokeObjectURL(a.href);
+    toast(state.exportFormat==='wav'?'WAV 导出已触发（原型）':'AAC-LC 导出已触发（原型）');
+  });
+
+  setEngine('moss');renderWave();setProgress(0);
+  if(location.hash==='#voice')setTimeout(openVoiceModal,60);
+})();
+</script>
+</body>
+</html>

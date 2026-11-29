@@ -1,0 +1,372 @@
+<?waml version="0.1"?>
+<!-- Earthvo Studio - Werfs UI prototype. Bindings resolve on EarthvoVm. -->
+<Page Background="#FFF1EFF4" Padding="0">
+  <Grid Margin="18" RowDefinitions="*,40">
+
+    <ResourceDictionary>
+      <Color x:Key="Wine">#FF8E1B52</Color>
+      <Color x:Key="WineDeep">#FF68123C</Color>
+      <Color x:Key="WineSoft">#FFB62E6B</Color>
+      <Color x:Key="Pink">#FFF7D9E8</Color>
+      <Color x:Key="PinkSoft">#FFFDEEF5</Color>
+      <Color x:Key="Cream">#FFFFF9FC</Color>
+      <Color x:Key="CardBg">#FFFFFFFF</Color>
+      <Color x:Key="Ink">#FF2C2230</Color>
+      <Color x:Key="Muted">#FF8B7E8E</Color>
+      <Color x:Key="Line">#FFF0DFE9</Color>
+      <Color x:Key="Green">#FF2FA37A</Color>
+      <Color x:Key="Coral">#FFFF6F61</Color>
+      <Color x:Key="Gold">#FFFFC857</Color>
+      <Color x:Key="Transparent">#00FFFFFF</Color>
+      <Number x:Key="CardRadius">22</Number>
+      <Number x:Key="HeroRadius">26</Number>
+      <Number x:Key="ButtonRadius">12</Number>
+      <Thickness x:Key="CardPad">18,18,18,18</Thickness>
+    </ResourceDictionary>
+
+    <Style x:Key="CardStyle" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource CardBg}"/>
+      <Setter Property="CornerRadius" Value="{StaticResource CardRadius}"/>
+      <Setter Property="Padding" Value="{StaticResource CardPad}"/>
+      <Setter Property="ShadowRadius" Value="26"/>
+      <Setter Property="ShadowColor" Value="#1A68123C"/>
+      <Setter Property="ShadowOffsetY" Value="0"/>
+    </Style>
+
+    <Style x:Key="SectionTitle" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    </Style>
+
+    <Style x:Key="HintText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="FieldLabel" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+    </Style>
+
+    <Style x:Key="PrimaryButton" TargetType="Button">
+      <Setter Property="MinWidth" Value="104"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource WineDeep}"/>
+      <Setter Property="Background" Value="#FFFFFFFF"/>
+      <Setter Property="CornerRadius" Value="{StaticResource ButtonRadius}"/>
+      <Setter Property="Padding" Value="18,10,18,10"/>
+    </Style>
+
+    <Style x:Key="GhostButton" TargetType="Button">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/>
+      <Setter Property="Background" Value="#1AFFFFFF"/>
+      <Setter Property="BorderBrush" Value="#55FFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{StaticResource ButtonRadius}"/>
+      <Setter Property="Padding" Value="16,10,16,10"/>
+    </Style>
+
+    <Style x:Key="MiniButton" TargetType="Button">
+      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Wine}"/>
+      <Setter Property="Background" Value="#FFFFFFFF"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="10,7,10,7"/>
+    </Style>
+
+    <Style x:Key="ListBoxStyle" TargetType="ListBox">
+      <Setter Property="Background" Value="#00FFFFFF"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+
+    <Style x:Key="TabButton" TargetType="Button">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="8,8,8,8"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- ================= workspace ================= -->
+    <Grid Grid.Row="0" ColumnDefinitions="1.65*,0.85*">
+
+      <!-- left stage -->
+      <Grid Grid.Column="0" Margin="0,0,10,0" RowDefinitions="auto,*,auto">
+
+        <!-- hero -->
+        <Border Grid.Row="0" Background="{StaticResource Wine}" CornerRadius="{StaticResource HeroRadius}"
+                Padding="24" Margin="0,0,0,12">
+          <Grid ColumnDefinitions="*,auto">
+            <Border Width="260" Height="260" CornerRadius="130" Background="#18FFFFFF"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-150,-90,0"/>
+            <Border Width="190" Height="190" CornerRadius="95" Background="#22FFC857"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,70,-140"/>
+
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="TEXT · VOICE · WAVEFORM" FontSize="9" FontWeight="SemiBold"
+                         Foreground="#FFFFD9EA" Margin="0,0,0,8"/>
+              <TextBlock Text="把文字，读成" FontSize="30" FontWeight="Bold" Foreground="#FFFFFFFF" LineHeight="34"/>
+              <TextBlock Text="你想要的声音" FontSize="30" FontWeight="Bold" Foreground="#FFFFFFFF" LineHeight="34"/>
+              <TextBlock Text="MOSS-TTS-Nano 负责中文与声音克隆，Kokoro-82M 负责英文快速合成。全部在本机 CPU 完成。"
+                         FontSize="11" Foreground="#FFF0C9DC" TextWrapping="Wrap" Margin="0,8,0,0" MaxWidth="520"/>
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,14,0,0">
+                <Button Content="开始生成" Style="{StaticResource PrimaryButton}"
+                        Command="{Binding GenerateCommand}" IsEnabled="{Binding CanGenerate}"/>
+                <Button Content="取消" Style="{StaticResource GhostButton}"
+                        Command="{Binding CancelCommand}" IsEnabled="{Binding CanCancel}"/>
+              </StackPanel>
+            </StackPanel>
+
+            <Grid Grid.Column="1" Width="96" Height="96" Margin="12,0,10,0">
+              <Border Background="{StaticResource WineDeep}" CornerRadius="48" BorderBrush="#44FFFFFF" BorderThickness="2"/>
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ProgressText}" Foreground="#FFFFFFFF" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center"/>
+                <TextBlock Text="CPU" Foreground="#FFF0C9DC" FontSize="8" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- text input -->
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+          <Grid RowDefinitions="auto,*,auto">
+            <Grid ColumnDefinitions="*,auto">
+              <TextBlock Text="01 / 输入文本" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Grid.Column="1" Text="自动分句 · 长文本友好" Style="{StaticResource HintText}"/>
+            </Grid>
+            <Border Grid.Row="1" Background="{StaticResource Cream}" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="16" Padding="14" Margin="0,10,0,0">
+              <TextBox Text="{Binding Text, Mode=TwoWay}" Height="0" MinHeight="80" AcceptsReturn="True"
+                       TextWrapping="Wrap" PlaceholderText="在这里输入要合成的文本…"
+                       Background="#00000000" BorderThickness="0" FontSize="13"/>
+            </Border>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,9,0,0">
+              <Button Content="中文示例" Style="{StaticResource MiniButton}" Command="{Binding DemoCommand}"/>
+              <Button Content="英文示例" Style="{StaticResource MiniButton}" Command="{Binding DemoCommand}"/>
+              <Button Content="清空" Style="{StaticResource MiniButton}" Command="{Binding ClearTextCommand}"/>
+              <TextBlock Text="{Binding CharCount}" Style="{StaticResource HintText}" HorizontalAlignment="Right" Margin="10,0,0,0"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- player -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}">
+          <Grid RowDefinitions="auto,auto,auto">
+            <Grid ColumnDefinitions="*,auto">
+              <TextBlock Text="02 / 试听与导出" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Grid.Column="1" Text="{Binding TransportHint}" Style="{StaticResource HintText}"/>
+            </Grid>
+            <Border Grid.Row="1" Background="{StaticResource PinkSoft}" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="16" Padding="12" Margin="0,10,0,0">
+              <Grid ColumnDefinitions="*,auto">
+                <Chart Series="{Binding Waveform}" Height="58" AutoFit="True" ShowLine="True" ShowBars="False"
+                       LineColor="{StaticResource Wine}" Downsample="None"/>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding WaveTime}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource WineDeep}"/>
+                  <TextBlock Text="{Binding SampleRate}" Style="{StaticResource HintText}"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+              <Button Content="▶" Width="38" Height="38" Background="{StaticResource Wine}" Foreground="#FFFFFFFF"
+                      BorderThickness="0" CornerRadius="12" Command="{Binding PlayCommand}"/>
+              <Button Content="暂停" Style="{StaticResource MiniButton}" Command="{Binding PauseCommand}"/>
+              <Button Content="停止" Style="{StaticResource MiniButton}" Command="{Binding StopCommand}"/>
+              <Border Width="1" Background="{StaticResource Line}" Margin="6,4"/>
+              <Button Content="WAV" Style="{StaticResource TabButton}" Background="{Binding WavTabBackground}"
+                      Foreground="{Binding WavTabForeground}" Command="{Binding WavCommand}"/>
+              <Button Content="AAC" Style="{StaticResource TabButton}" Background="{Binding AacTabBackground}"
+                      Foreground="{Binding AacTabForeground}" Command="{Binding AacCommand}"/>
+              <Button Content="{Binding ExportButtonText}" Style="{StaticResource MiniButton}" Command="{Binding ExportCommand}"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- right rail -->
+      <Grid Grid.Column="1" Margin="10,0,0,0" RowDefinitions="auto,auto,*">
+
+        <!-- engine -->
+        <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+          <Grid RowDefinitions="auto,auto,*">
+            <Grid ColumnDefinitions="*,auto">
+              <TextBlock Text="03 / 选择引擎" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Grid.Column="1" Text="{Binding EngineHint}" Style="{StaticResource HintText}"/>
+            </Grid>
+            <Border Grid.Row="1" Background="{StaticResource PinkSoft}" CornerRadius="14" Padding="4" Margin="0,9,0,0">
+              <Grid ColumnDefinitions="*,*">
+                <Button Content="MOSS" Style="{StaticResource TabButton}" Background="{Binding MossTabBackground}"
+                        Foreground="{Binding MossTabForeground}" Command="{Binding MossCommand}"/>
+                <Button Grid.Column="1" Content="Kokoro" Style="{StaticResource TabButton}" Background="{Binding KokoroTabBackground}"
+                        Foreground="{Binding KokoroTabForeground}" Command="{Binding KokoroCommand}"/>
+              </Grid>
+            </Border>
+            <ListBox Grid.Row="2" ItemsSource="{Binding Voices}" Style="{StaticResource ListBoxStyle}"
+                     ItemHeight="52" Margin="0,10,0,0">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="#FFFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="13" Padding="9">
+                    <Grid ColumnDefinitions="auto,*,auto">
+                      <Border Width="30" Height="30" CornerRadius="10" Background="{StaticResource Wine}">
+                        <TextBlock Text="{Binding Name}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFFFF"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" Margin="9,0,0,0">
+                        <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Meta}" FontSize="9" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding Tag}" FontSize="8" FontWeight="Bold"
+                                 Foreground="{StaticResource Wine}" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+
+        <!-- settings -->
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+          <Grid RowDefinitions="auto,auto,auto,auto">
+            <Grid ColumnDefinitions="*,auto">
+              <TextBlock Text="声音参数" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Grid.Column="1" Text="实时生效" Style="{StaticResource HintText}"/>
+            </Grid>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Background="{StaticResource PinkSoft}" Margin="0,9,0,0">
+              <Button Content="自动" Style="{StaticResource TabButton}"/>
+              <Button Content="中文" Style="{StaticResource TabButton}"/>
+              <Button Content="English" Style="{StaticResource TabButton}"/>
+            </StackPanel>
+            <Grid Grid.Row="2" ColumnDefinitions="auto,*,38" Margin="0,10,0,0">
+              <TextBlock Text="语速" Style="{StaticResource FieldLabel}" VerticalAlignment="Center"/>
+              <Slider Grid.Column="1" Minimum="0.6" Maximum="1.6" Value="{Binding Speed, Mode=TwoWay}" SmallChange="0.05"/>
+              <TextBlock Grid.Column="2" Text="1.00x" Style="{StaticResource HintText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+            <Button Grid.Row="3" Content="{Binding VoiceprintName}" Style="{StaticResource MiniButton}"
+                    Height="36" Margin="0,10,0,0" Command="{Binding VoiceprintCommand}"
+                    IsEnabled="{Binding CanUseVoiceprint}"/>
+            <TextBlock Grid.Row="3" Text="Kokoro 仅支持英文，中文请使用 MOSS" FontSize="10" FontWeight="Bold"
+                       Foreground="#FFA62E32" Visibility="{Binding WarnVisible, Converter=BoolToVisibility}"
+                       Margin="0,50,0,0"/>
+          </Grid>
+        </Border>
+
+        <!-- history -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}">
+          <Grid RowDefinitions="auto,*">
+            <Grid ColumnDefinitions="*,auto">
+              <TextBlock Text="最近生成" Style="{StaticResource SectionTitle}"/>
+              <Button Grid.Column="1" Content="演示 ›" Style="{StaticResource MiniButton}" Command="{Binding DemoCommand}"/>
+            </Grid>
+            <ListBox Grid.Row="1" ItemsSource="{Binding History}" Style="{StaticResource ListBoxStyle}"
+                     AutoScroll="ToEnd" Margin="0,9,0,0">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="auto,*,auto">
+                    <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource WineSoft}" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                      <TextBlock Text="{Binding Text}" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Meta}" FontSize="9" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Duration}" FontSize="10" FontWeight="Bold"
+                               Foreground="{StaticResource Wine}" VerticalAlignment="Center"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- status bar -->
+    <Border Grid.Row="1" Background="#FFFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1"
+            CornerRadius="10" Padding="12,0">
+      <Grid ColumnDefinitions="auto,1.6*,*,*,*">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,14,0">
+          <Border Background="{StaticResource Cream}" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                  CornerRadius="20" Padding="10,5">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource Green}"/>
+              <TextBlock Text="{Binding Status}" FontSize="10" Foreground="{StaticResource Muted}" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Border>
+          <Button Content="⚙" Width="28" Height="28" Background="#00000000" BorderThickness="0" FontSize="14"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="生成进度" FontSize="9" Foreground="{StaticResource Muted}" FontWeight="Bold"/>
+          <ProgressBar Width="150" Height="6" Value="{Binding ProgressPercent}" Maximum="100"
+                       Foreground="{StaticResource Wine}" Background="#FFEDF0F6"/>
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{Binding EngineStat}" FontWeight="Bold" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="3" Text="{Binding RtfText}" FontWeight="Bold" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="4" Text="{Binding SampleRate}" FontWeight="Bold" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+
+    <!-- voiceprint overlay -->
+    <Grid Visibility="{Binding VoiceprintOpen, Converter=BoolToVisibility}" Background="#8834272C">
+      <Border Width="620" Height="560" Background="#FFFFFFFF" CornerRadius="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid RowDefinitions="auto,*">
+          <Border Grid.Row="0" Background="{StaticResource Wine}" CornerRadius="24" Padding="22,18">
+            <Grid ColumnDefinitions="*,auto">
+              <StackPanel>
+                <TextBlock Text="MOSS 声纹库" FontSize="18" FontWeight="Bold" Foreground="#FFFFFFFF"/>
+                <TextBlock Text="添加参考音频生成克隆声纹。仅用于你拥有合法使用权的声音。"
+                           FontSize="11" Foreground="#FFF0C9DC" Margin="0,5,0,0"/>
+              </StackPanel>
+              <Button Grid.Column="1" Content="×" Width="30" Height="30" Foreground="#FFFFFFFF"
+                      Background="#22FFFFFF" BorderBrush="#55FFFFFF" BorderThickness="1"
+                      Command="{Binding CloseVoiceprintCommand}"/>
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" Padding="22">
+            <StackPanel>
+              <TextBlock Text="添加克隆声纹" FontSize="12" FontWeight="Bold" Margin="0,0,0,9"/>
+              <Button Content="{Binding VoiceFileText}" Height="70" Background="{StaticResource Cream}"
+                      BorderBrush="#FFE5BFD2" BorderThickness="1.5" CornerRadius="16"
+                      Command="{Binding PickAudioCommand}"/>
+              <TextBlock Text="声纹名称" Style="{StaticResource FieldLabel}" Margin="0,10,0,5"/>
+              <TextBox Text="{Binding VoiceNameInput, Mode=TwoWay}" Height="34" PlaceholderText="例如：我的中文旁白"/>
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                <Button Content="{Binding AnalyzeButtonText}" Style="{StaticResource MiniButton}"
+                        Command="{Binding AnalyzeCommand}" IsEnabled="{Binding CanAnalyze}"/>
+                <Button Content="保存声纹" Style="{StaticResource PrimaryButton}" MinWidth="90"
+                        Command="{Binding SaveVoiceprintCommand}" IsEnabled="{Binding CanSaveVoiceprint}"/>
+              </StackPanel>
+              <CheckBox Content="我确认拥有该参考音频的合法使用权，禁止用于冒充他人。"
+                        IsChecked="{Binding ConsentChecked, Mode=TwoWay}" FontSize="10" Margin="0,12,0,0"/>
+              <TextBlock Text="已保存声纹" FontSize="12" FontWeight="Bold" Margin="0,20,0,9"/>
+              <ListBox ItemsSource="{Binding Voiceprints}" Style="{StaticResource ListBoxStyle}" ItemHeight="48">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="#FFFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="13" Padding="9">
+                      <Grid ColumnDefinitions="*,auto">
+                        <StackPanel>
+                          <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="Bold"/>
+                          <TextBlock Text="{Binding Meta}" FontSize="9" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding UseText}" FontSize="10" FontWeight="Bold"
+                                   Foreground="{StaticResource Wine}" VerticalAlignment="Center"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</Page>

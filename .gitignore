@@ -30,3 +30,57 @@
 *.exe
 *.out
 *.app
+
+# CMake / build outputs
+build/
+out/
+bin/
+obj/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# MSVC / Visual Studio
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+*.sdf
+*.opendb
+*.ncb
+*.aps
+*.ilk
+*.idb
+*.pdb
+*.exp
+*.tlog
+*.cache
+*.log
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local model binaries: use python/download_models.py to fetch them
+models/**/*.onnx
+models/**/*.data
+models/**/*.bin
+models/**/*.model
+models/**/*.pt
+models/**/*.safetensors
+
+# Generated audio output
+*.wav
+*.m4a
+*.aac
+
+# OS clutter
+Thumbs.db
+desktop.ini
