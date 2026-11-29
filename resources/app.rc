@@ -27,8 +27,8 @@ IDI_APP  ICON    "app.ico"
 2        G2PDATA "../src/assets/zh/pinyin_ipa.tsv"
 
 1 VERSIONINFO
- FILEVERSION    0,1,0,0
- PRODUCTVERSION 0,1,0,0
+ FILEVERSION    1,0,0,0
+ PRODUCTVERSION 1,0,0,0
  FILEFLAGSMASK  0x3fL
 #ifdef _DEBUG
  FILEFLAGS      0x1L
@@ -45,11 +45,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Earthvo"
             VALUE "FileDescription",  "Earthvo Studio - Local TTS Workbench"
-            VALUE "FileVersion",      "0.1.0.0"
+            VALUE "FileVersion",      "1.0.0.0"
             VALUE "InternalName",     "Earthvo"
             VALUE "OriginalFilename", "Earthvo.exe"
             VALUE "ProductName",      "Earthvo Studio"
-            VALUE "ProductVersion",   "0.1.0.0"
+            VALUE "ProductVersion",   "1.0.0.0"
         END
     END
     BLOCK "VarFileInfo"

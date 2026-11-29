@@ -90,6 +90,9 @@ sample/
 voiceprints/
 outputs/
 
+# Local writing drafts
+docs/
+
 # OS clutter
 Thumbs.db
 desktop.ini
