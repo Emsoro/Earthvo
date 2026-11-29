@@ -494,12 +494,12 @@ UI 上提供 WAV / AAC 切换；WAV 是母版，AAC 是分享格式。
 
 ### P3：MOSS 文本前端与 Global Decoder
 
-- [ ] 集成 SentencePiece C++。
-- [ ] 实现 C++ 文本归一化。
-- [ ] 组装 `input_ids [1, seq, 17]` 与 `attention_mask`。
-- [ ] 运行 `prefill`，管理 12 层 KV cache。
-- [ ] 实现 `decode_step` 循环与 `past_valid_lengths` 更新。
-- [ ] 实现最大步数与取消检查。
+- [x] 文本前端：`tools/export_spm_vocab.py` 从 `tokenizer.model` 导出词表，`MossTokenizer` 在 C++ 内做 BPE（无需 Python/SentencePiece 运行库；与 Python 输出逐 token 一致）。
+- [x] 实现 C++ 文本归一化与分块（`MossTextFrontend`，75-token 预算）。
+- [x] 组装 `input_ids [1, seq, 17]` 与 `attention_mask`（内置音色 prompt codes 作为前缀）。
+- [x] 运行 `prefill`，管理 12 层 KV cache。
+- [x] 实现 `decode_step` 与 `past_valid_lengths` 更新（`MossGlobalDecoder`）。
+- [ ] `decode_step` 自回归循环与最大步数/取消检查（P4 接入时完成）。
 
 验收：能稳定产出 `global_hidden` 与合法 audio token 序列。
 

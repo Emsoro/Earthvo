@@ -12,6 +12,12 @@ struct ModelPaths {
     std::wstring kokoroTokenizer;
     std::wstring kokoroVoices;
     std::wstring espeakData;
+    std::wstring mossTtsRoot;
+    std::wstring mossCodecRoot;
+    std::wstring mossManifest;
+    std::wstring mossTtsMeta;
+    std::wstring mossCodecMeta;
+    std::wstring mossVocab;
 };
 
 // Resolution order for the model root:

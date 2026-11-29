@@ -73,8 +73,13 @@ set(BACKEND_SRC
     src/engine/kokoro/KokoroTextFrontend.cpp
     src/engine/kokoro/KokoroVoiceBank.cpp
     src/engine/kokoro/KokoroEngine.cpp
+    src/infra/Json.cpp
+    src/engine/moss/MossTokenizer.cpp
+    src/engine/moss/MossTextFrontend.cpp
+    src/engine/moss/MossGlobalDecoder.cpp
     src/engine/TtsJobManager.cpp
     tools/BackendSmokeTest.cpp
+    tools/MossSmokeTest.cpp
 )
 
 set(APP_INCLUDES
@@ -82,6 +87,7 @@ set(APP_INCLUDES
     src/audio
     src/engine
     src/engine/kokoro
+    src/engine/moss
     src/infra
     src/ort
     src/text
@@ -122,11 +128,25 @@ target_compile_definitions(BackendSmokeTest PRIVATE
     EARTHVO_DEV_MODEL_ROOT=L"${CMAKE_CURRENT_SOURCE_DIR}/models")
 target_link_libraries(BackendSmokeTest PRIVATE ole32 mmdevapi "${ORT_ROOT}/lib/onnxruntime.lib")
 
+# Console harness for the MOSS text frontend + global decoder (P3).
+add_executable(MossSmokeTest
+    tools/MossSmokeMain.cpp
+    ${BACKEND_SRC}
+)
+target_include_directories(MossSmokeTest PRIVATE ${APP_INCLUDES})
+target_compile_definitions(MossSmokeTest PRIVATE
+    EARTHVO_DEV_MODEL_ROOT=L"${CMAKE_CURRENT_SOURCE_DIR}/models")
+target_link_libraries(MossSmokeTest PRIVATE ole32 mmdevapi "${ORT_ROOT}/lib/onnxruntime.lib")
+
 # Runtime dependencies next to both executables.
-foreach(TARGET Earthvo BackendSmokeTest)
+foreach(TARGET Earthvo BackendSmokeTest MossSmokeTest)
     add_custom_command(TARGET ${TARGET} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${ORT_ROOT}/lib/onnxruntime.dll" "$<TARGET_FILE_DIR:${TARGET}>")
+    add_custom_command(TARGET ${TARGET} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/resources/moss_spm_vocab.tsv"
+                "$<TARGET_FILE_DIR:${TARGET}>/moss_spm_vocab.tsv")
     if(EXISTS "${ESPEAK_ROOT}/espeak-ng.dll")
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

@@ -65,6 +65,16 @@ ModelPaths ResolveModelPaths() {
     paths.kokoroTokenizer = JoinPath(paths.kokoroRoot, L"tokenizer.json");
     paths.kokoroVoices = JoinPath(paths.kokoroRoot, L"voices");
 
+    paths.mossTtsRoot = JoinPath(JoinPath(paths.root, L"moss"), L"MOSS-TTS-Nano-100M-ONNX");
+    paths.mossCodecRoot = JoinPath(JoinPath(paths.root, L"moss"), L"MOSS-Audio-Tokenizer-Nano-ONNX");
+    paths.mossManifest = JoinPath(paths.mossTtsRoot, L"browser_poc_manifest.json");
+    paths.mossTtsMeta = JoinPath(paths.mossTtsRoot, L"tts_browser_onnx_meta.json");
+    paths.mossCodecMeta = JoinPath(paths.mossCodecRoot, L"codec_browser_onnx_meta.json");
+    paths.mossVocab = JoinPath(paths.root, L"moss_spm_vocab.tsv");
+    if (!FileExists(paths.mossVocab)) {
+        paths.mossVocab = JoinPath(ExeDirectory(), L"moss_spm_vocab.tsv");
+    }
+
     const std::wstring envData = EnvironmentVariable(L"EARTHVO_ESPEAK_DATA");
     if (!envData.empty() && IsDirectory(envData)) {
         paths.espeakData = envData;
