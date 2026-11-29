@@ -15,10 +15,11 @@
 namespace earthvo {
 
 struct TtsEvent {
-    enum class Type { Progress, Done, Error };
+    enum class Type { Progress, Done, Error, AnalyzeProgress, AnalyzeDone, AnalyzeError };
     Type type = Type::Progress;
     int percent = 0;
     TtsResult result;
+    VoiceprintProfile profile;
     std::string error;
 };
 
@@ -33,16 +34,22 @@ public:
 
     CancelFlag Generate(ITtsEngine& engine, const std::wstring& text,
                         const std::string& voice, float speed);
+    CancelFlag AnalyzeVoiceprint(ITtsEngine& engine, const std::wstring& wavPath,
+                                 const std::string& name, bool consent);
     void Cancel();
     bool IsBusy() const { return busy_.load(); }
+    bool IsAnalyzing() const { return analyzing_.load(); }
 
     std::vector<TtsEvent> Drain();
 
 private:
     struct Job {
+        enum class Kind { Generate, Analyze } kind = Kind::Generate;
         ITtsEngine* engine = nullptr;
         std::wstring text;
         std::string voice;
+        std::wstring wavPath;
+        bool consent = false;
         float speed = 1.0f;
         CancelFlag cancel;
     };
@@ -58,6 +65,7 @@ private:
     std::deque<TtsEvent> events_;
 
     std::atomic<bool> busy_{false};
+    std::atomic<bool> analyzing_{false};
     std::thread worker_;
 };
 

@@ -65,9 +65,29 @@ bool RunBackendSmokeTest() {
         }
         Log("Kokoro 初始化成功（ORT + tokenizer + espeak-ng）");
 
+        std::string kokoroVoice = "af_heart";
+        const DWORD voiceLength = GetEnvironmentVariableW(
+            L"EARTHVO_SMOKE_KOKORO_VOICE", nullptr, 0);
+        if (voiceLength > 0) {
+            std::wstring requested(voiceLength, L'\0');
+            GetEnvironmentVariableW(L"EARTHVO_SMOKE_KOKORO_VOICE", requested.data(), voiceLength);
+            if (!requested.empty() && requested.back() == L'\0') requested.pop_back();
+            if (!requested.empty()) kokoroVoice = WideToUtf8(requested);
+        }
+        std::printf("[smoke] Kokoro 音色：%s\n", kokoroVoice.c_str());
+
+        std::wstring kokoroText = L"Life is like a box of chocolates.";
+        const DWORD textLength = GetEnvironmentVariableW(L"EARTHVO_SMOKE_TEXT", nullptr, 0);
+        if (textLength > 0) {
+            std::wstring requested(textLength, L'\0');
+            GetEnvironmentVariableW(L"EARTHVO_SMOKE_TEXT", requested.data(), textLength);
+            if (!requested.empty() && requested.back() == L'\0') requested.pop_back();
+            if (!requested.empty()) kokoroText = requested;
+        }
+
         auto cancel = std::make_shared<std::atomic<bool>>(false);
         const TtsResult result = engine.Synthesize(
-            L"Life is like a box of chocolates.", "af_heart", 1.0f,
+            kokoroText, kokoroVoice, 1.0f,
             [](int) {}, cancel, &error);
         if (!result.ok) {
             std::printf("[smoke] Kokoro 合成失败：%s\n", error.c_str());

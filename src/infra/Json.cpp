@@ -203,6 +203,7 @@ std::vector<float> Json::AsFloatArray() const {
 }
 
 std::string Json::AsString() const { return type_ == Type::String ? string_ : std::string(); }
+bool Json::AsBool() const { return type_ == Type::Bool && bool_; }
 int32_t Json::AsInt() const { return static_cast<int32_t>(AsNumber()); }
 double Json::AsNumber() const { return type_ == Type::Number ? number_ : 0.0; }
 

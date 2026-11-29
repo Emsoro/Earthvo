@@ -2,15 +2,26 @@
 
 #include "Core.h"
 #include "Widget.h"
+#include "AacEncoder.h"
 #include "KokoroEngine.h"
 #include "MossEngine.h"
+#include "Resampler.h"
 #include "Utf8.h"
 #include "WavWriter.h"
 
+#include <windows.h>
+#include <shellapi.h>
+
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <cwchar>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 
 namespace app {
 
@@ -35,20 +46,185 @@ wui::Color Color(float r, float g, float b, float a = 1.0f) {
     return c;
 }
 
-bool ContainsChineseImpl(const std::wstring& text) {
-    for (wchar_t ch : text) {
-        const unsigned cp = static_cast<unsigned>(ch);
-        if ((cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF) ||
-            (cp >= 0xF900 && cp <= 0xFAFF)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 std::wstring FileNameFromPath(const std::wstring& path) {
     const size_t slash = path.find_last_of(L"\\/");
     return slash == std::wstring::npos ? path : path.substr(slash + 1);
+}
+
+std::wstring TimestampCompact() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_s(&local, &now);
+    wchar_t buffer[32] = {};
+    swprintf(buffer, 32, L"%04d%02d%02d_%02d%02d%02d", local.tm_year + 1900,
+             local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min, local.tm_sec);
+    return buffer;
+}
+
+std::vector<std::wstring> KokoroVoiceIds() {
+    const earthvo::ModelPaths paths = earthvo::ResolveModelPaths();
+    std::vector<std::wstring> ids;
+    std::error_code ignored;
+    for (std::filesystem::directory_iterator it(paths.kokoroVoices, ignored), end;
+         it != end; it.increment(ignored)) {
+        if (!it->is_regular_file(ignored)) continue;
+        if (it->path().extension().wstring() != L".bin") continue;
+        ids.push_back(it->path().stem().wstring());
+    }
+    std::sort(ids.begin(), ids.end());
+    if (ids.empty()) {
+        ids = {L"af_heart", L"af_bella", L"am_adam", L"bf_alice", L"bm_george"};
+    }
+    return ids;
+}
+
+std::wstring VoiceMetaFromId(const std::wstring& id) {
+    if (id.rfind(L"af_", 0) == 0) return L"英文 · US · Female · " + id;
+    if (id.rfind(L"am_", 0) == 0) return L"英文 · US · Male · " + id;
+    if (id.rfind(L"bf_", 0) == 0) return L"英文 · UK · Female · " + id;
+    if (id.rfind(L"bm_", 0) == 0) return L"英文 · UK · Male · " + id;
+    if (id.rfind(L"zf_", 0) == 0) return L"中文 · Female · " + id;
+    if (id.rfind(L"zm_", 0) == 0) return L"中文 · Male · " + id;
+    return id;
+}
+
+std::wstring ShortVoiceName(const std::wstring& id) {
+    const size_t underscore = id.find(L'_');
+    const std::wstring shortName = underscore == std::wstring::npos ? id : id.substr(underscore + 1);
+    return shortName.empty() ? id : shortName;
+}
+
+std::wstring AvatarPath(int index) {
+    // 16 SVG avatars are embedded as SVG#1..16 in app.rc; no loose-file
+    // dependency is needed at runtime.
+    const int id = (std::max(1, index) - 1) % 16 + 1;
+    return L"res:svg/" + std::to_wstring(id);
+}
+
+int AvatarIndexForId(const std::wstring& id) {
+    size_t hash = 1469598103934665603ull;
+    for (wchar_t ch : id) {
+        hash ^= static_cast<size_t>(ch);
+        hash *= 1099511628211ull;
+    }
+    return static_cast<int>(hash % 16) + 1;
+}
+
+std::wstring MossVoiceDisplayName(const std::string& id) {
+    static const std::map<std::string, std::wstring> names = {
+        {"Junhao", L"俊豪"}, {"Xiaoyu", L"小雨"}, {"Zhiming", L"志明"},
+        {"Weiguo", L"卫国"}, {"Yuewen", L"悦文"}, {"Lingyu", L"灵雨"},
+        {"Trump", L"Trump"}, {"Ava", L"Ava"}, {"Bella", L"Bella"},
+        {"Adam", L"Adam"}, {"Nathan", L"Nathan"}, {"Soyo", L"Soyo"},
+        {"Saki", L"Saki"}, {"Mortis", L"Mortis"}, {"Umiri", L"Umiri"},
+        {"Mei", L"Mei"}, {"Anon", L"Anon"}, {"Arisa", L"Arisa"},
+    };
+    const auto it = names.find(id);
+    return it == names.end() ? earthvo::Utf8ToWide(id) : it->second;
+}
+
+struct MossVoiceInfo {
+    std::string id;
+    std::wstring display;
+    std::wstring group;
+};
+
+std::vector<MossVoiceInfo> MossBuiltinVoices() {
+    const std::vector<MossVoiceInfo> fallback = {
+        {"Xiaoyu", L"小雨", L"Chinese Female"},
+        {"Junhao", L"俊豪", L"Chinese Male"}};
+    const earthvo::ModelPaths paths = earthvo::ResolveModelPaths();
+    std::ifstream file(paths.mossManifest, std::ios::binary);
+    if (!file) return fallback;
+    const std::string text{std::istreambuf_iterator<char>(file),
+                           std::istreambuf_iterator<char>()};
+    std::string error;
+    const auto manifest = earthvo::Json::Parse(text, &error);
+    if (!manifest) return fallback;
+    const auto builtin = manifest->Get("builtin_voices");
+    if (!builtin || !builtin->IsArray()) return fallback;
+    std::vector<MossVoiceInfo> result;
+    for (const auto& row : builtin->AsArray()) {
+        const auto voice = row->Get("voice");
+        if (!voice) continue;
+        const std::string id = voice->AsString();
+        if (id.empty()) continue;
+        const auto group = row->Get("group");
+        result.push_back({id, MossVoiceDisplayName(id),
+                          group ? earthvo::Utf8ToWide(group->AsString()) : L"MOSS Voice"});
+    }
+    return result.empty() ? fallback : result;
+}
+
+std::wstring ResolveSampleDirectory() {
+#if defined(EARTHVO_SAMPLE_DIR)
+    const std::wstring path = EARTHVO_SAMPLE_DIR;
+#else
+    const std::wstring path = earthvo::JoinPath(earthvo::ExeDirectory(), L"sample");
+#endif
+    std::error_code ignored;
+    std::filesystem::create_directories(std::filesystem::path(path), ignored);
+    return path;
+}
+
+std::wstring ResolveOutputDirectory() {
+    char* override = nullptr;
+    size_t overrideLength = 0;
+    std::wstring path;
+    if (_dupenv_s(&override, &overrideLength, "EARTHVO_OUTPUT_DIR") == 0 &&
+        override != nullptr && overrideLength > 1) {
+        path = earthvo::Utf8ToWide(override);
+    } else {
+        path = earthvo::JoinPath(earthvo::ExeDirectory(), L"outputs");
+    }
+    std::free(override);
+    std::error_code ignored;
+    std::filesystem::create_directories(std::filesystem::path(path), ignored);
+    return path;
+}
+
+std::vector<float> To48kStereo(const earthvo::TtsChunk& audio) {
+    if (audio.sampleRate <= 0 || audio.channels <= 0 || audio.pcm.empty()) return {};
+    if (audio.sampleRate == 48000 && audio.channels == 2) return audio.pcm;
+
+    std::vector<std::vector<float>> channels(
+        static_cast<size_t>(audio.channels), std::vector<float>(audio.pcm.size() / audio.channels));
+    for (size_t frame = 0; frame < channels[0].size(); ++frame) {
+        for (int channel = 0; channel < audio.channels; ++channel) {
+            channels[static_cast<size_t>(channel)][frame] =
+                audio.pcm[frame * static_cast<size_t>(audio.channels) +
+                          static_cast<size_t>(channel)];
+        }
+    }
+    for (auto& channel : channels)
+        channel = earthvo::ResampleLinear(channel, audio.sampleRate, 48000);
+    if (channels.empty()) return {};
+
+    std::vector<float> result;
+    result.reserve(channels[0].size() * 2);
+    for (size_t frame = 0; frame < channels[0].size(); ++frame) {
+        result.push_back(channels[0][frame]);
+        result.push_back(channels.size() == 1 ? channels[0][frame] : channels[1][frame]);
+    }
+    return result;
+}
+
+std::vector<int16_t> ToPcm16(const std::vector<float>& pcm) {
+    std::vector<int16_t> result;
+    result.reserve(pcm.size());
+    for (float sample : pcm) {
+        const float clamped = std::clamp(sample, -1.0f, 1.0f);
+        result.push_back(static_cast<int16_t>(clamped < 0 ? clamped * 32768.0f
+                                                          : clamped * 32767.0f));
+    }
+    return result;
+}
+
+std::wstring VoiceprintMetaText(const earthvo::VoiceprintProfile& profile) {
+    wchar_t buffer[96] = {};
+    swprintf(buffer, 96, L"%.1fs · %d Hz · %d 帧 · 已授权",
+             profile.durationSeconds, profile.sampleRate, profile.promptFrameCount);
+    return buffer;
 }
 
 } // namespace
@@ -60,6 +236,8 @@ EarthvoVm::EarthvoVm() {
     PauseCommandValue.Set(std::make_shared<wui::RelayCommand>([this] { OnPause(); }));
     StopCommandValue.Set(std::make_shared<wui::RelayCommand>([this] { OnStop(); }));
     ExportCommandValue.Set(std::make_shared<wui::RelayCommand>([this] { OnExport(); }));
+    OpenOutputFolderCommandValue.Set(
+        std::make_shared<wui::RelayCommand>([this] { OnOpenOutputFolder(); }));
     MossCommandValue.Set(std::make_shared<wui::RelayCommand>([this] { OnMoss(); }));
     KokoroCommandValue.Set(std::make_shared<wui::RelayCommand>([this] { OnKokoro(); }));
     WavCommandValue.Set(std::make_shared<wui::RelayCommand>([this] { OnWav(); }));
@@ -87,6 +265,7 @@ EarthvoVm::EarthvoVm() {
     Make("ProgressText", ProgressText);
     Make("ProgressPercent", ProgressPercent);
     Make("Speed", Speed);
+    Make("SpeedText", SpeedText);
     Make("VoiceIndex", VoiceIndex);
     Make("MossTabBackground", MossTabBackground);
     Make("MossTabForeground", MossTabForeground);
@@ -101,10 +280,12 @@ EarthvoVm::EarthvoVm() {
     Make("CanAnalyze", CanAnalyze);
     Make("CanSaveVoiceprint", CanSaveVoiceprint);
     Make("VoiceprintOpen", VoiceprintOpen);
-    Make("WarnVisible", WarnVisible);
     Make("CanUseVoiceprint", CanUseVoiceprint);
+    Make("CanChangeSpeed", CanChangeSpeed);
     Make("ExportButtonText", ExportButtonText);
     Make("TransportHint", TransportHint);
+    Make("OutputPathText", OutputPathText);
+    Make("OutputPath", OutputPath);
     Make("VoiceprintName", VoiceprintName);
     Make("VoiceFileText", VoiceFileText);
     Make("VoiceNameInput", VoiceNameInput);
@@ -120,6 +301,7 @@ EarthvoVm::EarthvoVm() {
     Make("PauseCommand", PauseCommandValue);
     Make("StopCommand", StopCommandValue);
     Make("ExportCommand", ExportCommandValue);
+    Make("OpenOutputFolderCommand", OpenOutputFolderCommandValue);
     Make("MossCommand", MossCommandValue);
     Make("KokoroCommand", KokoroCommandValue);
     Make("WavCommand", WavCommandValue);
@@ -138,27 +320,43 @@ EarthvoVm::EarthvoVm() {
         observers_.push_back(std::move(callback));
     };
     watch(Text, [this](const wui::Value&) { UpdateCharCount(); });
+    watch(Speed, [this](const wui::Value&) { UpdateSpeedText(); });
     watch(ConsentChecked, [this](const wui::Value&) {
         CanSaveVoiceprint.Set(analyzed_ && ConsentChecked.Get());
     });
-    watch(VoiceIndex, [this](const wui::Value&) { UpdateVoiceSelection(); });
+    watch(VoiceIndex, [this](const wui::Value&) {
+        if (settingVoiceIndex_) return;
+        UpdateVoiceSelection();
+        Status.Set(L"音色已切换");
+    });
 
     ttsEngine_ = std::make_shared<earthvo::KokoroEngine>();
     mossEngine_ = std::make_shared<earthvo::MossEngine>();
+    voiceprintStore_ = std::make_shared<earthvo::VoiceprintStore>();
+    std::string storeError;
+    voiceprintStore_->Load(&storeError);
+    mossEngine_->SetVoiceprintStore(voiceprintStore_);
+
     jobs_ = std::make_shared<earthvo::TtsJobManager>();
     jobs_->Start();
     player_ = std::make_unique<earthvo::WasapiPlayer>();
 
     ResetWaveform();
+    RefreshVoiceprints();
     SetEngine("moss");
     SetExportFormat("wav");
     UpdateCharCount();
+    UpdateSpeedText();
 }
-
-bool EarthvoVm::ContainsChinese(const std::wstring& text) { return ContainsChineseImpl(text); }
 
 void EarthvoVm::UpdateCharCount() {
     CharCount.Set(std::to_wstring(Text.Get().size()) + L" 字");
+}
+
+void EarthvoVm::UpdateSpeedText() {
+    wchar_t buffer[32] = {};
+    swprintf(buffer, 32, L"%.2fx", Speed.Get());
+    SpeedText.Set(buffer);
 }
 
 void EarthvoVm::UpdateVoiceSelection() {
@@ -166,7 +364,9 @@ void EarthvoVm::UpdateVoiceSelection() {
     if (!list) return;
     const int index = static_cast<int>(VoiceIndex.Get());
     if (index < 0 || static_cast<size_t>(index) >= list->Count()) return;
-    voiceName_ = earthvo::WideToUtf8(list->At(static_cast<size_t>(index))->Name.Get());
+    const auto row = list->At(static_cast<size_t>(index));
+    voiceName_ = row->Id.Get().empty() ? earthvo::WideToUtf8(row->Name.Get())
+                                       : earthvo::WideToUtf8(row->Id.Get());
 }
 
 bool EarthvoVm::DrainBackendEvents() {
@@ -182,6 +382,35 @@ bool EarthvoVm::DrainBackendEvents() {
                 stream->Push(std::sin(wavePhase_) * 0.42f +
                              std::sin(wavePhase_ * 0.37f) * 0.18f);
             }
+            continue;
+        }
+
+        if (event.type == earthvo::TtsEvent::Type::AnalyzeProgress) {
+            AnalyzeButtonText.Set(std::to_wstring(event.percent) + L"%");
+            continue;
+        }
+
+        if (event.type == earthvo::TtsEvent::Type::AnalyzeDone) {
+            analyzing_ = false;
+            analyzed_ = true;
+            pendingProfile_ = event.profile;
+            AnalyzeButtonText.Set(L"分析完成");
+            CanSaveVoiceprint.Set(ConsentChecked.Get());
+            VoiceFileText.Set(FileNameFromPath(earthvo::Utf8ToWide(pendingProfile_.sourcePath)) +
+                              L" · " + VoiceprintMetaText(pendingProfile_));
+            Status.Set(L"参考音频分析完成");
+            continue;
+        }
+
+        if (event.type == earthvo::TtsEvent::Type::AnalyzeError) {
+            analyzing_ = false;
+            analyzed_ = false;
+            pendingProfile_ = {};
+            AnalyzeButtonText.Set(L"重新分析");
+            VoiceFileText.Set(L"分析失败：" + earthvo::Utf8ToWide(event.error));
+            CanAnalyze.Set(!pickedAudioPath_.empty());
+            CanSaveVoiceprint.Set(false);
+            Status.Set(L"声纹分析失败");
             continue;
         }
 
@@ -211,6 +440,19 @@ bool EarthvoVm::DrainBackendEvents() {
         WaveTime.Set(duration);
         RtfText.Set(std::to_wstring(lastResult_.rtf).substr(0, 4));
 
+        const std::wstring generated = earthvo::JoinPath(
+            ResolveOutputDirectory(), L"generated_" + TimestampCompact() + L".wav");
+        std::string saveError;
+        if (earthvo::WriteWavPcm16(generated, lastResult_.audio.pcm,
+                                   lastResult_.audio.sampleRate, lastResult_.audio.channels,
+                                   &saveError)) {
+            OutputPath.Set(generated);
+            OutputPathText.Set(L"已生成：" + generated);
+        } else {
+            OutputPath.Set(L"");
+            OutputPathText.Set(L"生成成功 · 自动保存失败：" + earthvo::Utf8ToWide(saveError));
+        }
+
         if (auto stream = std::dynamic_pointer_cast<wui::ChartStream>(Waveform.Get())) {
             const size_t total = lastResult_.audio.pcm.size();
             const size_t points = std::min<size_t>(160, total);
@@ -221,7 +463,11 @@ bool EarthvoVm::DrainBackendEvents() {
             while (static_cast<int>(stream->Count()) < 160) stream->Push(0.0f);
         }
 
-        AddHistory(Text.Get(), earthvo::Utf8ToWide(voiceName_), duration);
+        const auto voiceIt = voiceprintStore_ ? voiceprintStore_->Find(voiceName_) : nullptr;
+        const std::wstring voiceLabel = voiceIt
+            ? earthvo::Utf8ToWide(voiceIt->name)
+            : earthvo::Utf8ToWide(voiceName_);
+        AddHistory(Text.Get(), voiceLabel, duration);
     }
     return true;
 }
@@ -232,14 +478,14 @@ void EarthvoVm::RefreshTabColors() {
     const wui::Color wine = Color(0.557f, 0.106f, 0.322f);
     const wui::Color muted = Color(0.549f, 0.451f, 0.573f);
 
-    MossTabBackground.Set(engine_ == "moss" ? white : clear);
-    MossTabForeground.Set(engine_ == "moss" ? wine : muted);
-    KokoroTabBackground.Set(engine_ == "kokoro" ? white : clear);
-    KokoroTabForeground.Set(engine_ == "kokoro" ? wine : muted);
-    WavTabBackground.Set(exportFormat_ == "wav" ? white : clear);
-    WavTabForeground.Set(exportFormat_ == "wav" ? wine : muted);
-    AacTabBackground.Set(exportFormat_ == "aac" ? white : clear);
-    AacTabForeground.Set(exportFormat_ == "aac" ? wine : muted);
+    MossTabBackground.Set(engine_ == "moss" ? wine : clear);
+    MossTabForeground.Set(engine_ == "moss" ? white : muted);
+    KokoroTabBackground.Set(engine_ == "kokoro" ? wine : clear);
+    KokoroTabForeground.Set(engine_ == "kokoro" ? white : muted);
+    WavTabBackground.Set(exportFormat_ == "wav" ? wine : clear);
+    WavTabForeground.Set(exportFormat_ == "wav" ? white : muted);
+    AacTabBackground.Set(exportFormat_ == "aac" ? wine : clear);
+    AacTabForeground.Set(exportFormat_ == "aac" ? white : muted);
 }
 
 void EarthvoVm::RefreshVoices() {
@@ -248,24 +494,82 @@ void EarthvoVm::RefreshVoices() {
     list->Clear();
 
     if (engine_ == "moss") {
-        auto a = std::make_shared<VoiceRow>();
-        a->Name.Set(L"自然女声"); a->Meta.Set(L"zh-CN · 内置音色"); a->Tag.Set(L"中文");
-        auto b = std::make_shared<VoiceRow>();
-        b->Name.Set(L"自然男声"); b->Meta.Set(L"zh-CN · 内置音色"); b->Tag.Set(L"中文");
-        auto c = std::make_shared<VoiceRow>();
-        c->Name.Set(L"参考音频克隆");
-        c->Meta.Set(activeVoiceprint_ ? L"当前：" + activeVoiceprint_->Name.Get() : L"3–10 秒清晰人声");
-        c->Tag.Set(L"克隆");
-        list->Add(a); list->Add(b); list->Add(c);
-    } else {
-        const wchar_t* names[] = {L"af_heart", L"af_bella", L"am_adam", L"bf_alice", L"bm_george"};
-        const wchar_t* metas[] = {L"US · Female · A级", L"US · Female", L"US · Male", L"UK · Female", L"UK · Male"};
-        for (int i = 0; i < 5; ++i) {
+        const auto builtins = MossBuiltinVoices();
+        for (size_t i = 0; i < builtins.size(); ++i) {
             auto row = std::make_shared<VoiceRow>();
-            row->Name.Set(names[i]); row->Meta.Set(metas[i]); row->Tag.Set(L"EN");
+            const std::wstring display = builtins[i].display;
+            row->Name.Set(display);
+            row->Meta.Set(builtins[i].group);
+            row->Tag.Set(L"中文");
+            row->Id.Set(earthvo::Utf8ToWide(builtins[i].id));
+            row->Initial.Set(display.empty() ? L"声" : display.substr(0, 1));
+            row->Avatar.Set(AvatarPath(static_cast<int>(i) + 1));
+            list->Add(row);
+        }
+
+        if (voiceprintStore_) {
+            for (const auto& profile : voiceprintStore_->All()) {
+                auto row = std::make_shared<VoiceRow>();
+                const std::wstring displayName = earthvo::Utf8ToWide(profile.name);
+                row->Name.Set(displayName);
+                row->Meta.Set(VoiceprintMetaText(profile));
+                row->Tag.Set(L"克隆");
+                row->Id.Set(earthvo::Utf8ToWide(profile.id));
+                row->Initial.Set(displayName.empty() ? L"克" : displayName.substr(0, 1));
+                row->Avatar.Set(AvatarPath(AvatarIndexForId(earthvo::Utf8ToWide(profile.id))));
+                list->Add(row);
+            }
+        }
+        if (list->Count() == builtins.size()) {
+            auto placeholder = std::make_shared<VoiceRow>();
+            placeholder->Name.Set(L"参考音频克隆");
+            placeholder->Meta.Set(L"请先在声纹库添加 3–10 秒参考音频");
+            placeholder->Tag.Set(L"克隆");
+            placeholder->Initial.Set(L"克");
+            placeholder->Avatar.Set(AvatarPath(19));
+            list->Add(placeholder);
+        }
+    } else {
+        const auto ids = KokoroVoiceIds();
+        for (size_t i = 0; i < ids.size(); ++i) {
+            // zf_/zm_ styles are experimental here (no matching Chinese G2P in
+            // this ONNX tokenizer), so keep them out of the selectable list.
+            if (ids[i].rfind(L"zf_", 0) == 0 || ids[i].rfind(L"zm_", 0) == 0) continue;
+            auto row = std::make_shared<VoiceRow>();
+            const std::wstring display = ShortVoiceName(ids[i]);
+            row->Name.Set(display);
+            row->Meta.Set(VoiceMetaFromId(ids[i]));
+            row->Tag.Set(L"英文");
+            row->Id.Set(ids[i]);
+            row->Initial.Set(display.empty() ? L"?" : display.substr(0, 1));
+            row->Avatar.Set(AvatarPath(static_cast<int>(i) + 1));
             list->Add(row);
         }
     }
+}
+
+void EarthvoVm::RefreshVoiceprints() {
+    auto list = std::static_pointer_cast<wui::ObservableList<VoiceprintRow>>(Voiceprints.Get());
+    if (!list) return;
+    list->Clear();
+    activeVoiceprint_.reset();
+
+    if (voiceprintStore_) {
+        for (const auto& profile : voiceprintStore_->All()) {
+            auto row = std::make_shared<VoiceprintRow>();
+            row->Name.Set(earthvo::Utf8ToWide(profile.name));
+            row->Meta.Set(VoiceprintMetaText(profile));
+            row->Id.Set(earthvo::Utf8ToWide(profile.id));
+            row->Avatar.Set(AvatarPath(AvatarIndexForId(earthvo::Utf8ToWide(profile.id))));
+            row->UseText.Set(profile.id == activeVoiceprintId_ ? L"使用中" : L"选用");
+            if (profile.id == activeVoiceprintId_) activeVoiceprint_ = row;
+            list->Add(row);
+        }
+    }
+
+    const size_t count = voiceprintStore_ ? voiceprintStore_->All().size() : 0;
+    VoiceprintName.Set(count == 0 ? L"未添加克隆声纹"
+                                  : L"声纹库 · " + std::to_wstring(count) + L" 个克隆");
 }
 
 void EarthvoVm::SetEngine(const std::string& engine) {
@@ -275,9 +579,11 @@ void EarthvoVm::SetEngine(const std::string& engine) {
     EngineStat.Set(moss ? L"MOSS" : L"KOKORO");
     SampleRate.Set(moss ? L"48 kHz · Stereo" : L"24 kHz · Mono");
     CanUseVoiceprint.Set(moss);
-    WarnVisible.Set(false);
+    CanChangeSpeed.Set(!moss);
     RefreshVoices();
+    settingVoiceIndex_ = true;
     VoiceIndex.Set(0.0);
+    settingVoiceIndex_ = false;
     UpdateVoiceSelection();
     RefreshTabColors();
 }
@@ -343,19 +649,13 @@ bool EarthvoVm::Tick(float dt) {
         changed = true;
     }
 
-    if (analyzing_) {
-        analyzeProgress_ = std::min(100.0f, analyzeProgress_ + dt * 42.0f);
-        AnalyzeButtonText.Set(analyzeProgress_ >= 100 ? L"分析完成" :
-                              std::to_wstring(static_cast<int>(analyzeProgress_)) + L"%");
+    if (busy_ && progress_ < 95.0f) {
+        // Long ONNX inference emits few backend progress events. Advance a
+        // bounded visual estimate so the bar and hero badge never look frozen.
+        progress_ = std::min(95.0f, progress_ + dt * 18.0f);
+        UpdateProgress();
         changed = true;
-        if (analyzeProgress_ >= 100.0f) {
-            analyzing_ = false;
-            analyzed_ = true;
-            CanSaveVoiceprint.Set(ConsentChecked.Get());
-            VoiceFileText.Set(L"分析完成 · 6.4s · 48 kHz · 16 RVQ");
-        }
     }
-
     return changed;
 }
 
@@ -364,11 +664,6 @@ void EarthvoVm::OnGenerate() {
     const std::wstring text = Text.Get();
     if (text.empty()) {
         Status.Set(L"请先输入文本");
-        return;
-    }
-    if (engine_ == "kokoro" && ContainsChineseImpl(text)) {
-        WarnVisible.Set(true);
-        Status.Set(L"Kokoro 仅支持英文，请切换 MOSS");
         return;
     }
     auto* engine = engine_ == "moss" ? mossEngine_.get() : ttsEngine_.get();
@@ -382,7 +677,6 @@ void EarthvoVm::OnGenerate() {
     playing_ = false;
     audioReady_ = false;
     progress_ = 0.0f;
-    WarnVisible.Set(false);
     Status.Set(L"生成中…");
     TransportHint.Set(L"合成中");
     CanGenerate.Set(false);
@@ -439,30 +733,70 @@ void EarthvoVm::OnExport() {
         Status.Set(L"请先生成音频");
         return;
     }
-    if (exportFormat_ == "aac") {
-        Status.Set(L"AAC 编码尚未接入（计划 P6）");
-        return;
+    const bool aac = exportFormat_ == "aac";
+    const std::wstring extension = aac ? L".m4a" : L".wav";
+    const std::wstring stamp = TimestampCompact();
+    std::wstring path;
+
+    if (dialogs_) {
+        wui::FileDialogRequest request;
+        request.title = aac ? L"导出 AAC" : L"导出 WAV";
+        request.defaultExtension = aac ? L"m4a" : L"wav";
+        request.suggestedName = L"Earthvo_" + stamp + extension;
+        request.initialPath = ResolveOutputDirectory();
+        request.filters = aac ? std::vector<wui::FileFilter>{{L"AAC 音频", L"*.m4a"}}
+                              : std::vector<wui::FileFilter>{{L"WAV 音频", L"*.wav"}};
+        const auto result = dialogs_->ShowSave(request);
+        if (result.accepted && !result.paths.empty()) path = result.paths.front();
     }
-    if (!dialogs_) {
-        Status.Set(L"文件对话框不可用");
-        return;
+
+    // A dialog that fails or is unavailable must not make the export button look
+    // dead. Fall back to a timestamped file in outputs/.
+    if (path.empty()) {
+        path = earthvo::JoinPath(ResolveOutputDirectory(), L"Earthvo_" + stamp + extension);
     }
-    wui::FileDialogRequest request;
-    request.title = L"导出 WAV";
-    request.defaultExtension = L"wav";
-    request.suggestedName = L"Earthvo_输出.wav";
-    request.filters = {{L"WAV 音频", L"*.wav"}};
-    const auto result = dialogs_->ShowSave(request);
-    if (!result.accepted || result.paths.empty()) return;
 
     std::string error;
-    if (!earthvo::WriteWavPcm16(result.paths.front(), lastResult_.audio.pcm,
-                                lastResult_.audio.sampleRate,
-                                lastResult_.audio.channels, &error)) {
-        Status.Set(L"导出失败：" + earthvo::Utf8ToWide(error));
-        return;
+    if (aac) {
+        const std::vector<float> pcm48 = To48kStereo(lastResult_.audio);
+        if (pcm48.empty()) {
+            Status.Set(L"AAC 导出失败：音频采样参数无效");
+            return;
+        }
+        earthvo::AacEncoder encoder;
+        if (!encoder.Initialize(path, 48000, 2, 192, &error)) {
+            Status.Set(L"AAC 导出失败：" + earthvo::Utf8ToWide(error));
+            return;
+        }
+        if (!encoder.EncodePcm16(ToPcm16(pcm48), &error) ||
+            !encoder.Finalize(&error)) {
+            Status.Set(L"AAC 导出失败：" + earthvo::Utf8ToWide(error));
+            return;
+        }
+        Status.Set(L"AAC 已导出");
+        TransportHint.Set(L"AAC 已导出 · 可试听");
+    } else {
+        if (!earthvo::WriteWavPcm16(path, lastResult_.audio.pcm,
+                                    lastResult_.audio.sampleRate,
+                                    lastResult_.audio.channels, &error)) {
+            Status.Set(L"导出失败：" + earthvo::Utf8ToWide(error));
+            return;
+        }
+        Status.Set(L"WAV 已导出");
+        TransportHint.Set(L"WAV 已导出 · 可试听");
     }
-    Status.Set(L"WAV 已导出");
+    OutputPath.Set(path);
+    OutputPathText.Set(L"已导出：" + path);
+}
+
+void EarthvoVm::OnOpenOutputFolder() {
+    std::wstring folder = OutputPath.Get().empty()
+                              ? ResolveOutputDirectory()
+                              : std::filesystem::path(OutputPath.Get()).parent_path().wstring();
+    if (folder.empty()) folder = ResolveOutputDirectory();
+    std::error_code ignored;
+    std::filesystem::create_directories(std::filesystem::path(folder), ignored);
+    ShellExecuteW(GetActiveWindow(), L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void EarthvoVm::OnMoss() { SetEngine("moss"); }
@@ -482,32 +816,50 @@ void EarthvoVm::OnPickAudio() {
         return;
     }
     wui::FileDialogRequest request;
-    request.title = L"选择参考音频";
+    request.title = L"选择参考音频（3–10 秒 WAV）";
     request.defaultExtension = L"wav";
-    request.filters = {{L"音频文件", L"*.wav;*.mp3;*.flac;*.m4a"}, {L"所有文件", L"*.*"}};
+    request.filters = {{L"WAV 音频", L"*.wav"}, {L"所有文件", L"*.*"}};
     const auto result = dialogs_->ShowOpen(request);
     if (!result.accepted || result.paths.empty()) return;
     pickedAudioPath_ = result.paths.front();
     analyzed_ = false;
     analyzing_ = false;
-    analyzeProgress_ = 0.0f;
-    VoiceFileText.Set(FileNameFromPath(pickedAudioPath_));
+    pendingProfile_ = {};
+    VoiceFileText.Set(FileNameFromPath(pickedAudioPath_) + L" · 等待分析");
     AnalyzeButtonText.Set(L"分析音频");
     CanAnalyze.Set(true);
     CanSaveVoiceprint.Set(false);
 }
 
 void EarthvoVm::OnAnalyze() {
-    if (pickedAudioPath_.empty()) return;
+    if (pickedAudioPath_.empty()) {
+        Status.Set(L"请先选择参考音频");
+        return;
+    }
+    if (!ConsentChecked.Get()) {
+        Status.Set(L"请先确认声音使用权");
+        VoiceFileText.Set(L"请先勾选授权声明");
+        return;
+    }
+    if (!mossEngine_ || !jobs_) {
+        Status.Set(L"声纹分析引擎不可用");
+        return;
+    }
     analyzing_ = true;
     analyzed_ = false;
-    analyzeProgress_ = 0.0f;
+    pendingProfile_ = {};
     CanAnalyze.Set(false);
     CanSaveVoiceprint.Set(false);
+    AnalyzeButtonText.Set(L"0%");
+    VoiceFileText.Set(L"分析中：" + FileNameFromPath(pickedAudioPath_));
+
+    std::string name = earthvo::WideToUtf8(VoiceNameInput.Get());
+    if (name.empty()) name = earthvo::WideToUtf8(FileNameFromPath(pickedAudioPath_));
+    jobs_->AnalyzeVoiceprint(*mossEngine_, pickedAudioPath_, name, ConsentChecked.Get());
 }
 
 void EarthvoVm::OnSaveVoiceprint() {
-    if (!analyzed_) {
+    if (!analyzed_ || pendingProfile_.promptCodes.empty()) {
         Status.Set(L"请先分析参考音频");
         return;
     }
@@ -515,29 +867,49 @@ void EarthvoVm::OnSaveVoiceprint() {
         Status.Set(L"请先确认声音使用权");
         return;
     }
+    if (!voiceprintStore_) {
+        Status.Set(L"声纹库不可用");
+        return;
+    }
+
     std::wstring name = VoiceNameInput.Get();
-    if (name.empty()) name = FileNameFromPath(pickedAudioPath_) + L" 声纹";
-    auto row = std::make_shared<VoiceprintRow>();
-    row->Name.Set(name);
-    row->Meta.Set(L"6.4s · 48 kHz · 本机分析");
-    row->UseText.Set(L"使用中");
-    if (activeVoiceprint_) activeVoiceprint_->UseText.Set(L"选用");
-    activeVoiceprint_ = row;
-    voiceprintData_.push_back(row);
-    auto list = std::static_pointer_cast<wui::ObservableList<VoiceprintRow>>(Voiceprints.Get());
-    if (list) list->Add(row);
-    VoiceprintName.Set(name);
+    if (name.empty()) name = FileNameFromPath(earthvo::Utf8ToWide(pendingProfile_.sourcePath)) + L" 声纹";
+    pendingProfile_.name = earthvo::WideToUtf8(name);
+    pendingProfile_.consent = true;
+
+    std::string error;
+    if (!voiceprintStore_->Add(pendingProfile_, &error)) {
+        Status.Set(L"声纹保存失败：" + earthvo::Utf8ToWide(error));
+        return;
+    }
+
+    activeVoiceprintId_ = pendingProfile_.id;
+    RefreshVoiceprints();
     RefreshVoices();
+    auto voiceList = std::static_pointer_cast<wui::ObservableList<VoiceRow>>(Voices.Get());
+    if (voiceList) {
+        for (size_t i = 0; i < voiceList->Count(); ++i) {
+            if (voiceList->At(i)->Id.Get() == earthvo::Utf8ToWide(activeVoiceprintId_)) {
+                settingVoiceIndex_ = true;
+                VoiceIndex.Set(static_cast<double>(i));
+                settingVoiceIndex_ = false;
+                UpdateVoiceSelection();
+                break;
+            }
+        }
+    }
+    VoiceprintName.Set(name);
     VoiceprintOpen.Set(false);
     pickedAudioPath_.clear();
     analyzed_ = false;
+    pendingProfile_ = {};
     VoiceFileText.Set(L"拖入或点击选择参考音频");
     VoiceNameInput.Set(L"");
     ConsentChecked.Set(false);
     AnalyzeButtonText.Set(L"分析音频");
     CanAnalyze.Set(false);
     CanSaveVoiceprint.Set(false);
-    Status.Set(L"声纹已保存");
+    Status.Set(L"声纹已保存并启用");
 }
 
 void EarthvoVm::OnDemo() {

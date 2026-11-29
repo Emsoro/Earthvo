@@ -23,6 +23,7 @@ void TtsJobManager::Shutdown() {
     queueCv_.notify_all();
     if (worker_.joinable()) worker_.join();
     busy_.store(false);
+    analyzing_.store(false);
 }
 
 CancelFlag TtsJobManager::Generate(ITtsEngine& engine, const std::wstring& text,
@@ -30,8 +31,34 @@ CancelFlag TtsJobManager::Generate(ITtsEngine& engine, const std::wstring& text,
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        jobs_.push_back(Job{&engine, text, voice, speed, cancel});
+        Job job;
+        job.kind = Job::Kind::Generate;
+        job.engine = &engine;
+        job.text = text;
+        job.voice = voice;
+        job.speed = speed;
+        job.cancel = cancel;
+        jobs_.push_back(std::move(job));
         busy_.store(true);
+    }
+    queueCv_.notify_one();
+    return cancel;
+}
+
+CancelFlag TtsJobManager::AnalyzeVoiceprint(ITtsEngine& engine, const std::wstring& wavPath,
+                                            const std::string& name, bool consent) {
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        Job job;
+        job.kind = Job::Kind::Analyze;
+        job.engine = &engine;
+        job.wavPath = wavPath;
+        job.voice = name;
+        job.consent = consent;
+        job.cancel = cancel;
+        jobs_.push_back(std::move(job));
+        analyzing_.store(true);
     }
     queueCv_.notify_one();
     return cancel;
@@ -65,6 +92,39 @@ void TtsJobManager::Run() {
         }
 
         std::string error;
+        if (job.kind == Job::Kind::Analyze) {
+            VoiceprintProfile profile;
+            const bool ok = job.engine->AnalyzeVoiceprint(
+                job.wavPath, job.voice, job.consent, profile,
+                [this](int percent) {
+                    TtsEvent event;
+                    event.type = TtsEvent::Type::AnalyzeProgress;
+                    event.percent = percent;
+                    std::lock_guard<std::mutex> lock(eventMutex_);
+                    events_.push_back(std::move(event));
+                },
+                job.cancel, &error);
+
+            {
+                std::lock_guard<std::mutex> lock(eventMutex_);
+                TtsEvent event;
+                if (ok && profile.promptFrameCount > 0) {
+                    event.type = TtsEvent::Type::AnalyzeDone;
+                    event.profile = std::move(profile);
+                } else {
+                    event.type = TtsEvent::Type::AnalyzeError;
+                    if (job.cancel && job.cancel->load()) {
+                        event.error = "已取消";
+                    } else {
+                        event.error = error.empty() ? "声纹分析失败" : error;
+                    }
+                }
+                events_.push_back(std::move(event));
+            }
+            analyzing_.store(false);
+            continue;
+        }
+
         const TtsResult result = job.engine->Synthesize(
             job.text, job.voice, job.speed,
             [this](int percent) {

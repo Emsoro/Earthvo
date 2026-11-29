@@ -18,6 +18,8 @@ public:
 
     bool Tokenize(const std::wstring& text, std::vector<int64_t>& ids,
                   std::string* error = nullptr);
+    bool Tokenize(const std::wstring& text, const std::string& voice,
+                  std::vector<int64_t>& ids, std::string* error = nullptr);
 
 private:
     const KokoroTokenizer* tokenizer_ = nullptr;

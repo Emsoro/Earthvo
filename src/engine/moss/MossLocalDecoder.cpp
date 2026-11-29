@@ -58,6 +58,12 @@ bool MossLocalDecoder::Initialize(const std::wstring& ttsRoot,
     return true;
 }
 
+void MossLocalDecoder::Reset() {
+    previousSets_.assign(static_cast<size_t>(nVq_), {});
+    for (auto& cache : localPast_) cache.clear();
+    localPastLength_ = 0;
+}
+
 bool MossLocalDecoder::GenerateFrameFixed(const std::vector<float>& hidden,
                                           std::vector<int32_t>& frame,
                                           bool& shouldContinue, std::string* error) {

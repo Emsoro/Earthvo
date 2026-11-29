@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 #include "MossSmokeTest.h"
 
+#include "AacEncoder.h"
 #include "Json.h"
 #include "ModelPaths.h"
 #include "MossEngine.h"
 #include "MossGlobalDecoder.h"
 #include "Utf8.h"
+#include "VoiceprintStore.h"
+#include "WavReader.h"
 #include "WavWriter.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -19,6 +24,14 @@ std::string ReadText(const std::wstring& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) return {};
     return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+std::wstring SampleDirectory() {
+#if defined(EARTHVO_SAMPLE_DIR)
+    return EARTHVO_SAMPLE_DIR;
+#else
+    return JoinPath(ExeDirectory(), L"sample");
+#endif
 }
 
 } // namespace
@@ -130,6 +143,95 @@ bool RunMossSmokeTest() {
     std::printf("[moss] 合成成功：%.2f s @ %d Hz / %d ch，RTF %.3f\n", seconds,
                 result.audio.sampleRate, result.audio.channels, result.rtf);
     std::printf("[moss] WAV: %s\n", WideToUtf8(output).c_str());
+
+    // P5: reference WAV -> 48 kHz stereo -> codec encode -> prompt codes -> store.
+    const std::wstring sampleDir = SampleDirectory();
+    CreateDirectoryW(sampleDir.c_str(), nullptr);
+    const std::wstring reference = JoinPath(sampleDir, L"clone_reference.wav");
+    std::vector<float> referencePcm(static_cast<size_t>(48000) * 2 * 5);
+    for (size_t sampleFrame = 0; sampleFrame < 48000 * 5; ++sampleFrame) {
+        const double t = static_cast<double>(sampleFrame) / 48000.0;
+        const float value = static_cast<float>(0.12 * std::sin(2.0 * 3.141592653589793 * 220.0 * t));
+        referencePcm[sampleFrame * 2] = value;
+        referencePcm[sampleFrame * 2 + 1] = value * 0.8f;
+    }
+    if (!WriteWavPcm16(reference, referencePcm, 48000, 2, &error)) {
+        std::printf("[moss] 参考 WAV 写出失败：%s\n", error.c_str());
+        return false;
+    }
+
+    VoiceprintProfile profile;
+    auto analyzeCancel = std::make_shared<std::atomic<bool>>(false);
+    if (!engine.AnalyzeVoiceprint(reference, "smoke_clone", true, profile,
+                                  [](int) {}, analyzeCancel, &error)) {
+        std::printf("[moss] 声纹分析失败：%s\n", error.c_str());
+        return false;
+    }
+    if (profile.promptCodes.empty() ||
+        profile.promptCodes.front().size() != static_cast<size_t>(nVq)) {
+        std::printf("[moss] 声纹 prompt codes 维度错误\n");
+        return false;
+    }
+    std::printf("[moss] 声纹分析：%zu 帧 × %d RVQ，%.1fs，ID=%s\n",
+                profile.promptCodes.size(), nVq, profile.durationSeconds, profile.id.c_str());
+
+    MossRequest cloneRequest;
+    if (!frontend.BuildRequest(L"声音克隆冒烟测试。", profile.promptCodes, cloneRequest, &error)) {
+        std::printf("[moss] 克隆请求构建失败：%s\n", error.c_str());
+        return false;
+    }
+    std::printf("[moss] 克隆请求 prefill rows：%zu\n", cloneRequest.inputIds.size());
+
+    const std::wstring storePath = JoinPath(JoinPath(sampleDir, L"voiceprints"),
+                                            L"voiceprints.json");
+    auto store = std::make_shared<VoiceprintStore>(storePath);
+    if (!store->Add(profile, &error)) {
+        std::printf("[moss] 声纹库写入失败：%s\n", error.c_str());
+        return false;
+    }
+    VoiceprintStore reloaded(store->Path());
+    const auto* restored = reloaded.Load(&error) ? reloaded.Find(profile.id) : nullptr;
+    if (!restored || restored->promptCodes.size() != profile.promptCodes.size()) {
+        std::printf("[moss] 声纹库回读失败：%s\n", error.c_str());
+        return false;
+    }
+    std::printf("[moss] 声纹库回读 OK：%zu 条\n", reloaded.All().size());
+
+    engine.SetVoiceprintStore(store);
+    auto cloneCancel = std::make_shared<std::atomic<bool>>(false);
+    const TtsResult cloneResult = engine.Synthesize(
+        L"声音克隆样本：欢迎使用 Earthvo，这是本地声纹克隆生成的音频。",
+        profile.id, 1.0f, [](int) {}, cloneCancel, &error);
+    if (!cloneResult.ok) {
+        std::printf("[moss] 克隆合成失败：%s\n", error.c_str());
+        return false;
+    }
+    const std::wstring cloneOutput = JoinPath(sampleDir, L"clone_output.wav");
+    if (!WriteWavPcm16(cloneOutput, cloneResult.audio.pcm,
+                       cloneResult.audio.sampleRate, cloneResult.audio.channels, &error)) {
+        std::printf("[moss] 克隆样本写出失败：%s\n", error.c_str());
+        return false;
+    }
+    std::printf("[moss] 克隆样本：%s（参考：%s）\n",
+                WideToUtf8(cloneOutput).c_str(), WideToUtf8(reference).c_str());
+
+    const std::wstring aacPath = JoinPath(sampleDir, L"clone_output.m4a");
+    std::vector<int16_t> pcm16;
+    pcm16.reserve(cloneResult.audio.pcm.size());
+    for (float sample : cloneResult.audio.pcm) {
+        const float clamped = std::clamp(sample, -1.0f, 1.0f);
+        pcm16.push_back(static_cast<int16_t>(clamped < 0 ? clamped * 32768.0f
+                                                        : clamped * 32767.0f));
+    }
+    AacEncoder aac;
+    if (!aac.Initialize(aacPath, cloneResult.audio.sampleRate, cloneResult.audio.channels,
+                        192, &error) ||
+        !aac.EncodePcm16(pcm16, &error) || !aac.Finalize(&error)) {
+        std::printf("[moss] AAC 编码失败：%s\n", error.c_str());
+        return false;
+    }
+    std::printf("[moss] AAC 样本：%s\n", WideToUtf8(aacPath).c_str());
+
     std::printf("[moss] PASS\n");
     return true;
 }

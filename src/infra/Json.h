@@ -25,6 +25,7 @@ public:
     std::vector<int32_t> AsIntArray() const;
     std::vector<float> AsFloatArray() const;
     std::string AsString() const;
+    bool AsBool() const;
     int32_t AsInt() const;
     double AsNumber() const;
 

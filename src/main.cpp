@@ -36,6 +36,7 @@ public:
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    earthvo::EnableModelDllSearch();
 
     const bool selfTest = std::wstring(GetCommandLineW()).find(L"--selftest") != std::wstring::npos;
 
@@ -48,7 +49,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     options.resourceType = L"WAML_DOC";
     options.resourceId = 1;
     options.relativePath = "Earthvo.waml";
-    options.title = L"Earthvo Studio — 本地语音合成工作台";
+    options.title = L"Earthvo Studio 1.0.0 — 本地语音合成工作台";
 
     UINT dpiX = 96, dpiY = 96;
     HMONITOR monitor = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);

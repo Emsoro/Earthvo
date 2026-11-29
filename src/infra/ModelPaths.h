@@ -27,6 +27,9 @@ struct ModelPaths {
 // The last one keeps developer builds working from the repository root.
 ModelPaths ResolveModelPaths();
 
+// Add <exe>/models to the DLL search path before ORT/espeak are loaded.
+void EnableModelDllSearch();
+
 std::wstring JoinPath(const std::wstring& left, const std::wstring& right);
 
 } // namespace earthvo

@@ -6,7 +6,12 @@
 
 #include <windows.h>
 
+#include <filesystem>
 #include <vector>
+
+#ifdef EARTHVO_ESPEAK_STATIC
+#include <espeak-ng/speak_lib.h>
+#endif
 
 namespace earthvo {
 namespace {
@@ -16,6 +21,7 @@ T LoadFunction(void* library, const char* name) {
     return reinterpret_cast<T>(GetProcAddress(static_cast<HMODULE>(library), name));
 }
 
+#ifndef EARTHVO_ESPEAK_STATIC
 std::vector<std::string> LibraryCandidates() {
     std::vector<std::string> candidates;
     DWORD needed = GetEnvironmentVariableW(L"EARTHVO_ESPEAK_DLL", nullptr, 0);
@@ -27,6 +33,7 @@ std::vector<std::string> LibraryCandidates() {
     }
 
     const std::wstring exe = ExeDirectory();
+    candidates.push_back(WideToUtf8(JoinPath(ResolveModelPaths().root, L"espeak-ng.dll")));
     candidates.push_back(WideToUtf8(JoinPath(exe, L"espeak-ng.dll")));
     candidates.push_back("espeak-ng.dll"); // PATH
     candidates.push_back("C:\\Program Files\\Calibre2\\app\\bin\\piper\\espeak-ng.dll");
@@ -38,6 +45,7 @@ bool IsDirectoryUtf8(const std::string& path) {
     const DWORD attributes = GetFileAttributesW(Utf8ToWide(path).c_str());
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
+#endif
 
 } // namespace
 
@@ -46,6 +54,24 @@ EspeakG2P::~EspeakG2P() { Shutdown(); }
 bool EspeakG2P::Initialize(const std::string& dataPathUtf8, std::string* error) {
     if (ready_) return true;
 
+#ifdef EARTHVO_ESPEAK_STATIC
+    initialize_ = +[](int, int options, const char* path, int) {
+        return static_cast<int>(
+            espeak_Initialize(AUDIO_OUTPUT_RETRIEVAL, options, path, 0));
+    };
+    setVoiceByName_ = +[](const char* name) {
+        return static_cast<int>(espeak_SetVoiceByName(name));
+    };
+    textToPhonemes_ = +[](const void** text, int textmode, int phonememode) {
+        return espeak_TextToPhonemes(text, textmode, phonememode);
+    };
+    terminate_ = +[] { espeak_Terminate(); };
+    std::error_code ignored;
+    const bool directory = !dataPathUtf8.empty() &&
+                           std::filesystem::is_directory(
+                               std::filesystem::path(Utf8ToWide(dataPathUtf8)), ignored);
+    const char* dataPath = directory ? dataPathUtf8.c_str() : nullptr;
+#else
     for (const auto& candidate : LibraryCandidates()) {
         library_ = LoadLibraryA(candidate.c_str());
         if (library_ != nullptr) break;
@@ -66,21 +92,26 @@ bool EspeakG2P::Initialize(const std::string& dataPathUtf8, std::string* error) 
         library_ = nullptr;
         return false;
     }
-
     const char* dataPath = IsDirectoryUtf8(dataPathUtf8) ? dataPathUtf8.c_str() : nullptr;
+#endif
+
     // espeakAUDIO_OUTPUT_RETRIEVAL = 1: no audio device is opened.
     const int sampleRate = initialize_(1, 0, dataPath, 0);
     if (sampleRate <= 0) {
         if (error) *error = "espeak-ng 初始化失败";
+#ifndef EARTHVO_ESPEAK_STATIC
         FreeLibrary(static_cast<HMODULE>(library_));
         library_ = nullptr;
+#endif
         return false;
     }
     if (setVoiceByName_("en-us") != 0) {
         if (error) *error = "无法设置 espeak-ng 英文音色";
         if (terminate_) terminate_();
+#ifndef EARTHVO_ESPEAK_STATIC
         FreeLibrary(static_cast<HMODULE>(library_));
         library_ = nullptr;
+#endif
         return false;
     }
     ready_ = true;
@@ -105,8 +136,10 @@ std::string EspeakG2P::Phonemize(const std::string& utf8Text, std::string* error
 
 void EspeakG2P::Shutdown() {
     if (terminate_ && ready_) terminate_();
+#ifndef EARTHVO_ESPEAK_STATIC
     if (library_ != nullptr) FreeLibrary(static_cast<HMODULE>(library_));
     library_ = nullptr;
+#endif
     initialize_ = nullptr;
     setVoiceByName_ = nullptr;
     textToPhonemes_ = nullptr;

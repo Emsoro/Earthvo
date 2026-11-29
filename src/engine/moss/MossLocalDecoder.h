@@ -27,6 +27,8 @@ public:
     bool GenerateFrameFull(const std::vector<float>& hidden, std::vector<int32_t>& frame,
                            bool& shouldContinue, std::string* error = nullptr);
 
+    void Reset();
+
 private:
     std::shared_ptr<Json> meta_;
     std::shared_ptr<Json> manifest_;

@@ -1,8 +1,8 @@
 # Earthvo Studio
 
-Earthvo Studio 是一个面向**本地语音合成**的 Windows 桌面工作台原型。当前仓库包含纯 C++ / Werfs 版本的主程序骨架、WAML 界面、MVVM ViewModel、模型下载脚本，以及早期 WPF UI 原型。
+Earthvo Studio 是一个面向**本地语音合成**的 Windows 桌面工作台。当前版本为 **1.0.0**，包含纯 C++ / Werfs 主程序、WAML 界面、MVVM ViewModel、真实 ONNX Runtime 推理、MOSS 声音克隆、WAV / AAC 导出与静态/动态两种构建方式。
 
-> 当前阶段：**P1 UI / 工程骨架**。生成进度、波形刷新、播放与导出等交互为原型模拟，尚未接入真实 TTS 后端。完整设计与阶段规划见 [`CODE_PLAN.md`](CODE_PLAN.md)。
+> 当前阶段：**P6 产品化完成，v1.0.0 发布**。MOSS 中文链路与 Kokoro 英文链路可用；声音克隆、声纹库、历史记录、导出路径提示、SVG 头像资源、静态 CRT / ORT / espeak-ng 构建均已接入。完整设计与阶段规划见 [`CODE_PLAN.md`](CODE_PLAN.md)。
 
 ![Earthvo Studio preview](preview.png)
 
@@ -11,12 +11,20 @@ Earthvo Studio 是一个面向**本地语音合成**的 Windows 桌面工作台�
 - 纯 C++ / Win32 主程序，基于 Werfs `SampleHost` 运行。
 - WAML 声明式界面：文本输入、波形播放器、引擎选择、声音参数、最近生成、底部状态栏、MOSS 声纹库弹层。
 - MVVM：`EarthvoVm` + `ObservableProperty` + `RelayCommand` + `ObservableList`。
-- MOSS / Kokoro 引擎切换、WAV / AAC 导出格式切换。
+- MOSS-TTS-Nano 中文生成：C++ tokenizer、文本前端、Global / Local Decoder、RVQ Codec、48 kHz stereo 输出。
+- MOSS 音色列表直接读取 manifest 的全部 18 个内置音色，并显示 `Chinese Male / Chinese Female` 等性别分组。
+- 音色头像使用 `sample/icon_5ao57efdgjo/` 下的 SVG 图标；Werfs 集成 LunaSVG，支持完整 SVG path 光栅化。
+- Kokoro-82M 英文生成：英文 tokenizer、音色库与 ONNX Runtime 推理。
+- MOSS 声音克隆：3–10 秒 WAV 参考音频、48 kHz stereo 准备、Codec encode、prompt codes 注入与声纹库持久化。
+- 声纹分析在单推理 worker 上异步执行，不阻塞 UI；保存前必须确认声音使用权。
+- WAV 导出与 WASAPI 播放；AAC-LC `.m4a` 导出（Media Foundation，192 kbps）。
+- 生成完成自动保存 `outputs/generated.wav`，导出对话框默认打开 `outputs/`，导出后界面显示实际文件路径。
+- 声纹库保存在 `voiceprints/voiceprints.json`。两个目录后续由设置页配置，当前可用 `EARTHVO_OUTPUT_DIR`、`EARTHVO_VOICEPRINT_STORE` 覆盖。
 - Kokoro 中文输入检测：选择 Kokoro 时若检测到中文字符会提示切换 MOSS。
-- `ChartStream` 实时波形刷新模拟。
-- Win32 文件对话框服务，用于选择 MOSS 声纹库参考音频。
+- `ChartStream` 实时波形刷新；生成进度、RTF 与最近生成记录可见。
+- Win32 文件对话框服务，用于选择参考音频与导出文件。
 - PerMonitorV2 DPI 感知与常规 Windows 窗口外框。
-- `--selftest`：编译 WAML 并输出诊断信息。
+- `--selftest` 编译 WAML；`MossSmokeTest.exe` 覆盖后端全链路。
 - 保留 `WpfPrototype/` 作为早期 WPF UI 原型参考。
 
 ## 目录结构
@@ -34,11 +42,18 @@ Earthvo/
 │   └── app.ico
 ├── src/
 │   ├── main.cpp            # 应用入口与自检
-│   ├── EarthvoVm.h
-│   └── EarthvoVm.cpp       # 命令、属性与原型交互逻辑
+│   ├── EarthvoVm.h/.cpp    # 命令、属性与 UI 状态
+│   ├── engine/             # TTS 引擎、任务队列、声纹库
+│   ├── audio/              # WAV 读写、播放、参考音频准备
+│   ├── ort/                # ONNX Runtime 封装
+│   ├── text/               # 文本归一化、G2P、UTF-8 工具
+│   ├── infra/              # JSON、模型路径
+│   └── assets/avatars/     # SVG 头像源素材（构建时嵌入 EXE）
+├── tools/                  # 后端冒烟测试
+├── sample/                 # 克隆参考音频、声纹库与生成样本
 ├── python/
 │   └── download_models.py  # 开发期模型下载/检查脚本
-├── models/                 # 本地模型目录（二进制文件不入库）
+├── models/                 # 本地模型暂存目录（不入库，构建时复制到 exe 同级）
 ├── webdesign/              # 静态设计稿与预览图
 ├── WpfPrototype/           # 早期 WPF UI 原型
 └── preview.png             # 当前界面预览
@@ -72,6 +87,21 @@ cmake --build build --config Release --parallel
 
 `build.ps1` 默认使用 `WUI_ROOT=D:/Cplusplus/Werfs`。如果 Werfs 位于其他路径，请先使用上面的 `cmake -S ... -DWUI_ROOT=...` 命令配置构建目录。
 
+默认构建动态 DLL 版本（DLL 放在 `build\Release`，模型放在 `build\Release\models`）。静态版本使用独立目录 `build-static`，通过 vcpkg 的 `x64-windows-static` 静态链接 ONNX Runtime 和 CRT，同时直接编译 espeak-ng 静态库：
+
+```powershell
+vcpkg install onnxruntime:x64-windows-static
+.\build.ps1 -Config Release -Static
+```
+
+同时构建 Werfs 单元测试：
+
+```powershell
+.\build.ps1 -Config Release -Tests
+```
+
+CMake 侧对应选项为 `-DEARTHVO_STATIC_RUNTIME=ON/OFF`。SVG 头像在 `src/assets/avatars/`，构建时通过 `resources/app.rc` 嵌入 EXE，运行时不再依赖这些松散文件。
+
 ## 运行与自检
 
 ```powershell
@@ -87,9 +117,24 @@ Earthvo WAML compile: OK
 
 自检后程序仍会进入主窗口。Debug 构建的可执行文件位于 `build\Debug\Earthvo.exe`。
 
+后端全链路冒烟测试（需要本地模型二进制）：
+
+```powershell
+.\build\Release\MossSmokeTest.exe
+```
+
+该测试会依次验证 tokenizer、文本前端、prefill/decode_step、MOSS 合成、参考音频 encode、prompt codes 注入和声纹库 JSON 回读，并在 `sample/` 下生成：
+
+- `clone_reference.wav`：5 秒参考音频。
+- `voiceprints/voiceprints.json`：测试声纹档案。
+- `clone_output.wav`：使用该声纹生成的克隆样本。
+- `clone_output.m4a`：同一克隆样本的 AAC-LC 编码结果。
+
 ## 模型
 
-本地模型二进制文件不提交到 Git。开发期可使用脚本从 ModelScope 下载：
+`models/` 整个目录不提交到 Git。开发期可使用脚本从 ModelScope 下载到该目录，构建时会自动增量复制到 `build\Release\models\`（exe 同级）。运行时只从 exe 同级目录查找模型，不再搜索项目源码目录。可通过 `EARTHVO_MODEL_ROOT` 显式覆盖。
+
+开发期下载命令：
 
 ```powershell
 pip install modelscope
@@ -102,13 +147,13 @@ python python/download_models.py --only kokoro
 
 ## 技术路线
 
-1. **P1**： Werfs 工程骨架、WAML 界面、MVVM 与原型交互（当前阶段）。
-2. **P2**： Kokoro 英文链路：文本前端、tokenizer、音色库、ONNX Runtime 推理。
-3. **P3 / P4**：MOSS 文本前端、Global / Local Decoder、Codec 与中文生成。
-4. **P5**：MOSS 声音克隆：参考音频读取、重采样、编码与 prompt codes。
-5. **P6**：设置持久化、历史记录、日志、AAC 导出与打包。
+1. **P1**：Werfs 工程骨架、WAML 界面、MVVM 与原型交互（已完成）。
+2. **P2**：Kokoro 英文链路：文本前端、tokenizer、音色库、ONNX Runtime 推理（已完成）。
+3. **P3 / P4**：MOSS 文本前端、Global / Local Decoder、Codec 与中文生成（已完成）。
+4. **P5**：MOSS 声音克隆：参考音频读取、重采样、编码与 prompt codes（已完成）。
+5. **P6**：声纹管理、页面精调、历史记录、AAC 导出、静态编译与资源内嵌（已完成，v1.0.0）。
 
-规则：Kokoro 仅处理英文；中文输入统一使用 MOSS-TTS-Nano，不静默降级。
+Kokoro 的 `zf_/zm_` 中文音色会自动按 `0.8x` 补偿语速，以避免当前 espeak 前端下节奏偏快；完整中文 G2P 仍建议后续接入 `misaki[zh]` 等价能力。
 
 ## 许可证
 

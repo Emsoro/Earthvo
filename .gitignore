@@ -33,6 +33,7 @@
 
 # CMake / build outputs
 build/
+build-static/
 out/
 bin/
 obj/
@@ -68,7 +69,10 @@ __pycache__/
 .venv/
 venv/
 
-# Local model binaries: use python/download_models.py to fetch them
+# Local models are runtime assets, copied next to the exe; never commit them.
+models/
+
+# Keep the binary-specific rules as a belt-and-braces guard.
 models/**/*.onnx
 models/**/*.data
 models/**/*.bin
@@ -76,10 +80,16 @@ models/**/*.model
 models/**/*.pt
 models/**/*.safetensors
 
-# Generated audio output
+# Generated audio output (clone samples are intentionally kept)
 *.wav
 *.m4a
 *.aac
+!sample/*.wav
+!sample/*.m4a
+
+# Runtime data (to be configurable in Settings later)
+voiceprints/
+outputs/
 
 # OS clutter
 Thumbs.db

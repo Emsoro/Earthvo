@@ -3,8 +3,10 @@
 #include "ChartData.h"
 #include "FileDialog.h"
 #include "ITtsEngine.h"
+#include "MossEngine.h"
 #include "Mvvm.h"
 #include "TtsJobManager.h"
+#include "VoiceprintStore.h"
 #include "WasapiPlayer.h"
 
 #include <memory>
@@ -19,11 +21,17 @@ public:
         Make("Name", Name);
         Make("Meta", Meta);
         Make("Tag", Tag);
+        Make("Id", Id);
+        Make("Initial", Initial);
+        Make("Avatar", Avatar);
     }
 
     wui::ObservableProperty<std::wstring> Name{"Name", L""};
     wui::ObservableProperty<std::wstring> Meta{"Meta", L""};
     wui::ObservableProperty<std::wstring> Tag{"Tag", L""};
+    wui::ObservableProperty<std::wstring> Initial{"Initial", L""};
+    wui::ObservableProperty<std::wstring> Avatar{"Avatar", L""};
+    wui::ObservableProperty<std::wstring> Id{"Id", L""};
 };
 
 class HistoryRow final : public wui::ObservableObject {
@@ -45,11 +53,15 @@ public:
         Make("Name", Name);
         Make("Meta", Meta);
         Make("UseText", UseText);
+        Make("Id", Id);
+        Make("Avatar", Avatar);
     }
 
     wui::ObservableProperty<std::wstring> Name{"Name", L""};
     wui::ObservableProperty<std::wstring> Meta{"Meta", L""};
     wui::ObservableProperty<std::wstring> UseText{"UseText", L"选用"};
+    wui::ObservableProperty<std::wstring> Id{"Id", L""};
+    wui::ObservableProperty<std::wstring> Avatar{"Avatar", L""};
 };
 
 class EarthvoVm final : public wui::ObservableObject {
@@ -70,6 +82,7 @@ public:
     wui::ObservableProperty<std::wstring> ProgressText{"ProgressText", L"READY"};
     wui::ObservableProperty<double> ProgressPercent{"ProgressPercent", 0.0};
     wui::ObservableProperty<double> Speed{"Speed", 1.0};
+    wui::ObservableProperty<std::wstring> SpeedText{"SpeedText", L"1.00x"};
     wui::ObservableProperty<double> VoiceIndex{"VoiceIndex", 0.0};
 
     wui::ObservableProperty<wui::Color> MossTabBackground{"MossTabBackground"};
@@ -86,11 +99,13 @@ public:
     wui::ObservableProperty<bool> CanAnalyze{"CanAnalyze", false};
     wui::ObservableProperty<bool> CanSaveVoiceprint{"CanSaveVoiceprint", false};
     wui::ObservableProperty<bool> VoiceprintOpen{"VoiceprintOpen", false};
-    wui::ObservableProperty<bool> WarnVisible{"WarnVisible", false};
     wui::ObservableProperty<bool> CanUseVoiceprint{"CanUseVoiceprint", true};
+    wui::ObservableProperty<bool> CanChangeSpeed{"CanChangeSpeed", false};
 
     wui::ObservableProperty<std::wstring> ExportButtonText{"ExportButtonText", L"导出 WAV"};
     wui::ObservableProperty<std::wstring> TransportHint{"TransportHint", L"未生成音频"};
+    wui::ObservableProperty<std::wstring> OutputPathText{"OutputPathText", L"尚未生成音频"};
+    wui::ObservableProperty<std::wstring> OutputPath{"OutputPath", L""};
     wui::ObservableProperty<std::wstring> VoiceprintName{"VoiceprintName", L"未添加克隆声纹"};
     wui::ObservableProperty<std::wstring> VoiceFileText{"VoiceFileText", L"拖入或点击选择参考音频"};
     wui::ObservableProperty<std::wstring> VoiceNameInput{"VoiceNameInput", L""};
@@ -108,6 +123,7 @@ public:
     wui::ObservableProperty<wui::RefPtr> PauseCommandValue{"PauseCommand"};
     wui::ObservableProperty<wui::RefPtr> StopCommandValue{"StopCommand"};
     wui::ObservableProperty<wui::RefPtr> ExportCommandValue{"ExportCommand"};
+    wui::ObservableProperty<wui::RefPtr> OpenOutputFolderCommandValue{"OpenOutputFolderCommand"};
     wui::ObservableProperty<wui::RefPtr> MossCommandValue{"MossCommand"};
     wui::ObservableProperty<wui::RefPtr> KokoroCommandValue{"KokoroCommand"};
     wui::ObservableProperty<wui::RefPtr> WavCommandValue{"WavCommand"};
@@ -127,6 +143,7 @@ private:
     void OnPause();
     void OnStop();
     void OnExport();
+    void OnOpenOutputFolder();
     void OnMoss();
     void OnKokoro();
     void OnWav();
@@ -144,12 +161,13 @@ private:
     void UpdateVoiceSelection();
     bool DrainBackendEvents();
     void RefreshVoices();
+    void RefreshVoiceprints();
     void RefreshTabColors();
     void UpdateCharCount();
+    void UpdateSpeedText();
     void UpdateProgress();
     void ResetWaveform();
     void AddHistory(const std::wstring& text, const std::wstring& voice, const std::wstring& duration);
-    static bool ContainsChinese(const std::wstring& text);
 
     std::string engine_ = "moss";
     std::string exportFormat_ = "wav";
@@ -157,18 +175,20 @@ private:
     bool playing_ = false;
     bool analyzing_ = false;
     bool analyzed_ = false;
+    bool settingVoiceIndex_ = false;
     float progress_ = 0.0f;
-    float analyzeProgress_ = 0.0f;
     float wavePhase_ = 0.0f;
     size_t waveIndex_ = 0;
     std::wstring pickedAudioPath_;
     std::shared_ptr<VoiceprintRow> activeVoiceprint_;
-    std::vector<std::shared_ptr<VoiceprintRow>> voiceprintData_;
+    std::string activeVoiceprintId_;
+    earthvo::VoiceprintProfile pendingProfile_;
     wui::IFileDialogService* dialogs_ = nullptr;
     std::vector<std::unique_ptr<wui::IPropertyObserver>> observers_;
 
     std::shared_ptr<earthvo::ITtsEngine> ttsEngine_;
-    std::shared_ptr<earthvo::ITtsEngine> mossEngine_;
+    std::shared_ptr<earthvo::MossEngine> mossEngine_;
+    std::shared_ptr<earthvo::VoiceprintStore> voiceprintStore_;
     std::shared_ptr<earthvo::TtsJobManager> jobs_;
     std::unique_ptr<earthvo::WasapiPlayer> player_;
     earthvo::TtsResult lastResult_;

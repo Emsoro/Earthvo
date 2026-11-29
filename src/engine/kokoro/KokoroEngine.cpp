@@ -51,10 +51,14 @@ TtsResult KokoroEngine::Synthesize(const std::wstring& text, const std::string& 
 
     const auto started = std::chrono::steady_clock::now();
     std::vector<int64_t> ids;
-    if (!frontend_.Tokenize(text, ids, error)) return result;
+    if (!frontend_.Tokenize(text, voice, ids, error)) return result;
     if (progress) progress(8);
 
-    const float* style = voices_.GetStyle(voice, ids.size(), error);
+    // The .bin style table is indexed by the phoneme count. `ids` includes the
+    // leading/trailing $ pad ids, so using ids.size() here picked the style two
+    // entries too far and produced the wrong (often rushed-sounding) voice.
+    const size_t phonemeCount = ids.size() >= 2 ? ids.size() - 2 : ids.size();
+    const float* style = voices_.GetStyle(voice, phonemeCount, error);
     if (style == nullptr) return result;
 
     const size_t tokenCount = ids.size();
@@ -75,6 +79,13 @@ TtsResult KokoroEngine::Synthesize(const std::wstring& text, const std::string& 
     const int64_t styleShape[2] = {1, 256};
     const int64_t speedShape[1] = {1};
     float speedValue = std::clamp(speed, 0.5f, 2.0f);
+    // The zf_/zm_ voice packs are trained for the Mandarin G2P tempo.
+    // Our C++ frontend uses espeak IPA; at speed=1.0 those styles arrive
+    // noticeably rushed. Compensate only for those packs, leaving English
+    // voices at the official default.
+    if (voice.rfind("zf_", 0) == 0 || voice.rfind("zm_", 0) == 0) {
+        speedValue = std::clamp(speedValue * 0.8f, 0.5f, 2.0f);
+    }
 
     auto makeIds = [&] {
         return Ort::Value::CreateTensor<int64_t>(

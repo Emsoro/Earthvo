@@ -17,6 +17,15 @@ std::wstring JoinPath(const std::wstring& left, const std::wstring& right) {
     return left + L'\\' + right;
 }
 
+void EnableModelDllSearch() {
+    const std::wstring models = JoinPath(ExeDirectory(), L"models");
+    SetDllDirectoryW(models.c_str());
+    // Explicitly preload ORT from models: imported DLLs are otherwise resolved
+    // from the executable directory first, which defeats a clean models-only
+    // deployment.
+    LoadLibraryW(JoinPath(models, L"onnxruntime.dll").c_str());
+}
+
 namespace {
 
 std::wstring EnvironmentVariable(const wchar_t* name) {
@@ -38,18 +47,13 @@ bool IsDirectory(const std::wstring& path) {
 ModelPaths ResolveModelPaths() {
     ModelPaths paths;
 
+    // Models are runtime assets: they live next to the executable. The working
+    // directory and the source tree are deliberately NOT searched -- a release
+    // build must never accidentally load models from the project folder.
     std::vector<std::wstring> candidates;
     const std::wstring fromEnvironment = EnvironmentVariable(L"EARTHVO_MODEL_ROOT");
     if (!fromEnvironment.empty()) candidates.push_back(fromEnvironment);
     candidates.push_back(JoinPath(ExeDirectory(), L"models"));
-
-    wchar_t workingDirectory[MAX_PATH] = {};
-    if (GetCurrentDirectoryW(MAX_PATH, workingDirectory) != 0) {
-        candidates.push_back(JoinPath(workingDirectory, L"models"));
-    }
-#if defined(EARTHVO_DEV_MODEL_ROOT)
-    candidates.push_back(EARTHVO_DEV_MODEL_ROOT);
-#endif
 
     for (const auto& candidate : candidates) {
         if (IsDirectory(candidate)) {
@@ -79,7 +83,9 @@ ModelPaths ResolveModelPaths() {
     if (!envData.empty() && IsDirectory(envData)) {
         paths.espeakData = envData;
     } else {
-        paths.espeakData = JoinPath(ExeDirectory(), L"espeak-ng-data");
+        const std::wstring inModels = JoinPath(paths.root, L"espeak-ng-data");
+        paths.espeakData = IsDirectory(inModels) ? inModels
+                                                 : JoinPath(ExeDirectory(), L"espeak-ng-data");
     }
     return paths;
 }

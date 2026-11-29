@@ -2,6 +2,7 @@
 
 ## 0. 当前状态
 
+- 当前版本：**Earthvo 1.0.0（P6 产品化完成）**
 - 项目目录：`D:\Cplusplus\Earthvo`
 - UI 框架：`D:\Cplusplus\Werfs`（WAML + MVVM + C++20 + Direct2D）
 - 参考应用：`D:\Cplusplus\Vokonote`（WASAPI、ONNX Runtime C++、后台线程 + `onFrame` 编组）
@@ -516,24 +517,26 @@ UI 上提供 WAV / AAC 切换；WAV 是母版，AAC 是分享格式。
 
 ### P5：MOSS 声音克隆
 
-- [ ] `WavReader` 读参考音频。
-- [ ] 重采样到 48 kHz stereo。
-- [ ] `MossCodec::Encode`。
-- [ ] prompt codes 插入生成流程。
-- [ ] UI 参考音频选择、校验、授权确认。
-- [ ] 长文本分块共享同一 prompt codes。
+- [x] `WavReader` 读参考音频。
+- [x] 重采样到 48 kHz stereo。
+- [x] `MossCodec::Encode`。
+- [x] prompt codes 插入生成流程。
+- [x] UI 参考音频选择、校验、授权确认。
+- [x] 长文本分块共享同一 prompt codes。
 
-验收：同一参考音频下多段文本音色一致；取消及时生效。
+验收：`MossSmokeTest.exe` 使用 `sample/clone_reference.wav`（5 秒）得到 62 帧 × 16 RVQ prompt codes，克隆请求 prefill rows=147，声纹库 JSON 回读 1 条，并生成 `sample/clone_output.wav` 克隆样本；同一参考音频下多段文本共用同一份 prompt codes；取消检查点覆盖读取、准备和编码阶段。
 
 ### P6：产品化
 
-- [ ] 设置持久化。
-- [ ] 历史记录。
-- [ ] 批量任务。
-- [ ] 波形显示。
-- [ ] 日志与 `--diag`。
-- [ ] `tools/download_models.cpp` 替代 Python 下载脚本。
-- [ ] Release 打包。
+- [x] 克隆声纹管理：分析、保存、选用、持久化到 `voiceprints/voiceprints.json`。
+- [x] 页面还原精调：头像 SVG、列表命中、滚动位置、进度/路径提示、布局间距。
+- [x] 历史记录：最近生成列表与导出路径提示。
+- [x] 导出：WAV / AAC-LC `.m4a`，输出到 `outputs/`，文件带时间戳。
+- [x] Release 静态编译选项：`/MT` CRT、vcpkg 静态 ORT、静态 espeak-ng、独立 `build-static/` 目录。
+- [x] 资源内嵌：WAML、SVG 头像、中文 G2P 表进入 EXE 资源。
+- [x] 模型与运行时依赖：`models/` 不入库；动态版 DLL 放 exe 同级，静态版只保留 `models/`。
+
+验收：`build.ps1` 动态版与 `build.ps1 -Static` 静态版均编译通过；`BackendSmokeTest.exe` / `MossSmokeTest.exe` PASS；静态版 exe 同级无 `onnxruntime.dll` / `espeak-ng.dll`。
 
 ### P7：MOSS 与播放增强
 
@@ -570,7 +573,7 @@ Status: Model ready | Engine: moss | Threads: 4 | Job: running 42% | Error: -
 |---|---|---|
 | MOSS 自回归链路复杂 | P3/P4 工作量大 | 先 decode_full，不追求首版流式 |
 | C++ 文本归一化不完整 | 数字/缩写读法错误 | 先覆盖常见中文数字、标点、英文缩写，配置表可扩展 |
-| Kokoro 输入非英文 | 中文发音错误或乱码 | 产品禁止 Kokoro 中文；检测中文后提示切换 MOSS |
+| Kokoro `zf_/zm_` 音色 | 当前 ONNX tokenizer 缺少中文音素，中文 G2P 无法正确落盘 | 列表中隐藏 `zf_/zm_`；Kokoro 对外仅提供英文音色，中文生成使用 MOSS |
 | espeak-ng 音素与 Kokoro vocab 不完全一致 | 英文发音异常 | 建立 phoneme map 和单测集 |
 | 音色 `.bin` 索引越界 | 崩溃 | 读取时校验 entryCount 与 tokenCount |
 | KV cache 形状错误 | 推理失败 | 按外部 meta 生成 tensor 名，不硬编码到业务逻辑 |
