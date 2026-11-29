@@ -80,14 +80,13 @@ models/**/*.model
 models/**/*.pt
 models/**/*.safetensors
 
-# Generated audio output (clone samples are intentionally kept)
+# Generated audio output
 *.wav
 *.m4a
 *.aac
-!sample/*.wav
-!sample/*.m4a
 
-# Runtime data (to be configurable in Settings later)
+# Runtime assets/results are generated locally and never committed.
+sample/
 voiceprints/
 outputs/
 

@@ -6,6 +6,9 @@ Earthvo Studio 是一个面向**本地语音合成**的 Windows 桌面工作台�
 
 ![Earthvo Studio preview](preview.png)
 
+通过网盘分享的文件：models 下载后放到exe同级目录
+链接: https://pan.baidu.com/s/1wZTcCttqpx9X_lqcy0aRbA?pwd=1xpk 提取码: 1xpk
+
 ## 当前功能
 
 - 纯 C++ / Win32 主程序，基于 Werfs `SampleHost` 运行。
@@ -50,7 +53,7 @@ Earthvo/
 │   ├── infra/              # JSON、模型路径
 │   └── assets/avatars/     # SVG 头像源素材（构建时嵌入 EXE）
 ├── tools/                  # 后端冒烟测试
-├── sample/                 # 克隆参考音频、声纹库与生成样本
+├── sample/                 # 本地生成的克隆样本/图标（不入库）
 ├── python/
 │   └── download_models.py  # 开发期模型下载/检查脚本
 ├── models/                 # 本地模型暂存目录（不入库，构建时复制到 exe 同级）
