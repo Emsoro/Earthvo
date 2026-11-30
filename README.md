@@ -1,13 +1,13 @@
-# Earthvo Studio
+# Earthvo
 
-Earthvo Studio 是一个面向**本地语音合成**的 Windows 桌面工作台。当前版本为 **1.0.0**，包含纯 C++ / Werfs 主程序、WAML 界面、MVVM ViewModel、真实 ONNX Runtime 推理、MOSS 声音克隆、WAV / AAC 导出与静态/动态两种构建方式。
+Earthvo是一个面向**本地语音合成**的 Windows 桌面工作台。当前版本为 **1.1.0**，包含纯 C++ / Werfs 主程序、WAML 界面、MVVM ViewModel、真实 ONNX Runtime 推理、MOSS 声音克隆、Kokoro 1.1 中文音色、WAV / AAC 导出与静态/动态两种构建方式。
 
-> 当前阶段：**P6 产品化完成，v1.0.0 发布**。MOSS 中文链路与 Kokoro 英文链路可用；声音克隆、声纹库、历史记录、导出路径提示、SVG 头像资源、静态 CRT / ORT / espeak-ng 构建均已接入。完整设计与阶段规划见 [`CODE_PLAN.md`](CODE_PLAN.md)。
+> 当前阶段：**v1.1.0 发布**。在 v1.0.0 产品化基础上，新增 Kokoro v1.1-zh FP16 默认模型、注音 G2P、可显示中文音色、按引擎/性别重新映射的 SVG 头像、播放进度与计时、示例文本按钮和更干净的播放链路。完整设计与阶段规划见 [`CODE_PLAN.md`](CODE_PLAN.md)。
 
-![Earthvo Studio preview](preview.png)
+![Earthvo preview](preview.png)
 
 通过网盘分享的文件：models 下载后放到exe同级目录
-链接: https://pan.baidu.com/s/1wZTcCttqpx9X_lqcy0aRbA?pwd=1xpk 提取码: 1xpk
+链接: https://pan.baidu.com/s/1k3lryD2mvz81AbwT7cngqw?pwd=n7br 提取码: n7br
 
 ## 当前功能
 
@@ -16,15 +16,17 @@ Earthvo Studio 是一个面向**本地语音合成**的 Windows 桌面工作台�
 - MVVM：`EarthvoVm` + `ObservableProperty` + `RelayCommand` + `ObservableList`。
 - MOSS-TTS-Nano 中文生成：C++ tokenizer、文本前端、Global / Local Decoder、RVQ Codec、48 kHz stereo 输出。
 - MOSS 音色列表直接读取 manifest 的全部 18 个内置音色，并显示 `Chinese Male / Chinese Female` 等性别分组。
-- 音色头像使用 `sample/icon_5ao57efdgjo/` 下的 SVG 图标；Werfs 集成 LunaSVG，支持完整 SVG path 光栅化。
-- Kokoro-82M 英文生成：英文 tokenizer、音色库与 ONNX Runtime 推理。
+- 音色头像使用 `assets` 下的 SVG 图标；Werfs 集成 LunaSVG，支持完整 SVG path 光栅化。
+- Kokoro-82M v1.1-zh FP16 生成：英文 tokenizer、注音 G2P、音色库与 ONNX Runtime 推理；`zf_/zm_` 中文音色可作为实验音色使用。
 - MOSS 声音克隆：3–10 秒 WAV 参考音频、48 kHz stereo 准备、Codec encode、prompt codes 注入与声纹库持久化。
 - 声纹分析在单推理 worker 上异步执行，不阻塞 UI；保存前必须确认声音使用权。
 - WAV 导出与 WASAPI 播放；AAC-LC `.m4a` 导出（Media Foundation，192 kbps）。
-- 生成完成自动保存 `outputs/generated.wav`，导出对话框默认打开 `outputs/`，导出后界面显示实际文件路径。
+- 生成完成自动保存到 `outputs/`，文件名规则为 `引擎名_音色名_时间.wav`；导出默认文件名同理，导出后界面显示实际文件路径。
 - 声纹库保存在 `voiceprints/voiceprints.json`。两个目录后续由设置页配置，当前可用 `EARTHVO_OUTPUT_DIR`、`EARTHVO_VOICEPRINT_STORE` 覆盖。
-- Kokoro 中文输入检测：选择 Kokoro 时若检测到中文字符会提示切换 MOSS。
-- `ChartStream` 实时波形刷新；生成进度、RTF 与最近生成记录可见。
+- Kokoro 默认使用 v1.1-zh FP16 模型；v1.0 模型已移除。
+- 示例文本按钮可随机载入内置中文/英文示例，内容由 `中英文示例.txt` 生成到代码中。
+- `ChartStream` 生成期间实时刷新；播放期间显示播放进度条与 `当前时间 / 总时间`，播放链路含 DC 过滤、淡入淡出、按声道重采样和启动预填充。
+- 生成进度、RTF 与最近生成记录可见。
 - Win32 文件对话框服务，用于选择参考音频与导出文件。
 - PerMonitorV2 DPI 感知与常规 Windows 窗口外框。
 - `--selftest` 编译 WAML；`MossSmokeTest.exe` 覆盖后端全链路。
@@ -148,6 +150,29 @@ python python/download_models.py --only kokoro
 
 脚本支持的 `--only` 值：`moss_tts`、`moss_codec`、`kokoro`。模型会下载到 `models/` 下对应目录。产品运行时目标为纯 C++ 直接加载模型，不依赖 Python sidecar 或本地 HTTP 服务。
 
+### Kokoro 模型
+
+当前仅内置修复版 v1.1-zh FP16：
+
+```text
+models/kokoro/Kokoro-82M-v1.1-zh-ONNX-fp16
+```
+
+默认加载：
+
+```text
+onnx/model_fp16.onnx
+```
+
+如需替换为其他兼容模型，可在启动应用或冒烟测试前设置：
+
+```powershell
+$env:EARTHVO_KOKORO_MODEL_ROOT = 'kokoro/Kokoro-82M-v1.1-zh-ONNX-fp16'
+$env:EARTHVO_KOKORO_MODEL_FILE = 'onnx/model_fp16.onnx'
+```
+
+v1.1-zh 使用注音符号 G2P，`zf_/zm_` 中文音色可正常显示，不再套用 v1.0 的 `0.8x` 语速补偿。
+
 ## 技术路线
 
 1. **P1**：Werfs 工程骨架、WAML 界面、MVVM 与原型交互（已完成）。
@@ -155,8 +180,9 @@ python python/download_models.py --only kokoro
 3. **P3 / P4**：MOSS 文本前端、Global / Local Decoder、Codec 与中文生成（已完成）。
 4. **P5**：MOSS 声音克隆：参考音频读取、重采样、编码与 prompt codes（已完成）。
 5. **P6**：声纹管理、页面精调、历史记录、AAC 导出、静态编译与资源内嵌（已完成，v1.0.0）。
+6. **v1.1.0**：Kokoro 1.1-zh FP16、注音 G2P、头像资源重映射、播放进度/计时、示例按钮与播放链路优化（已完成）。
 
-Kokoro 的 `zf_/zm_` 中文音色会自动按 `0.8x` 补偿语速，以避免当前 espeak 前端下节奏偏快；完整中文 G2P 仍建议后续接入 `misaki[zh]` 等价能力。
+Kokoro v1.1-zh 的 `zf_/zm_` 中文音色已接入轻量注音 G2P；完整中文 G2P 仍建议后续接入 `misaki[zh]` 等价能力。
 
 ## 许可证
 

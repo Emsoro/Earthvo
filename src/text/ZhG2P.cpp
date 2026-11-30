@@ -2,6 +2,7 @@
 #include "ZhG2P.h"
 
 #include "EspeakG2P.h"
+#include "ModelPaths.h"
 #include "Utf8.h"
 
 #include <windows.h>
@@ -91,17 +92,23 @@ ZhG2P& ZhG2P::Instance() {
 
 bool ZhG2P::EnsureLoaded(std::string* error) {
     if (loaded_) return true;
+    usingBopomofo_ = ResolveModelPaths().kokoroRoot.find(L"v1.1") != std::wstring::npos;
+
     std::string pinyinText;
-    std::string ipaText;
+    std::string phoneText;
+    const int phoneResource = usingBopomofo_ ? 3 : 2;
+    const wchar_t* phoneFallback = usingBopomofo_
+                                       ? L"src/assets/zh/pinyin_bopomofo.tsv"
+                                       : L"src/assets/zh/pinyin_ipa.tsv";
     if (!LoadText(L"G2PDATA", 1, L"src/assets/zh/pinyin.tsv", pinyinText) ||
-        !LoadText(L"G2PDATA", 2, L"src/assets/zh/pinyin_ipa.tsv", ipaText)) {
+        !LoadText(L"G2PDATA", phoneResource, phoneFallback, phoneText)) {
         if (error) *error = "无法加载中文 G2P 数据表";
         return false;
     }
-
     std::istringstream pinyinStream(pinyinText);
     std::string line;
     while (std::getline(pinyinStream, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         const size_t tab = line.find('\t');
         if (tab == std::string::npos || tab + 1 >= line.size()) continue;
         const std::string key = line.substr(0, tab);
@@ -111,14 +118,20 @@ bool ZhG2P::EnsureLoaded(std::string* error) {
         charToPinyin_[wideKey[0]] = Utf8ToWide(value);
     }
 
-    std::istringstream ipaStream(ipaText);
-    while (std::getline(ipaStream, line)) {
+    std::istringstream phoneStream(phoneText);
+    while (std::getline(phoneStream, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         const size_t tab = line.find('\t');
         if (tab == std::string::npos || tab + 1 >= line.size()) continue;
-        pinyinToIpa_[line.substr(0, tab)] = Utf8ToWide(line.substr(tab + 1));
+        if (usingBopomofo_) {
+            pinyinToBopomofo_[line.substr(0, tab)] = Utf8ToWide(line.substr(tab + 1));
+        } else {
+            pinyinToIpa_[line.substr(0, tab)] = Utf8ToWide(line.substr(tab + 1));
+        }
     }
 
-    loaded_ = !charToPinyin_.empty() && !pinyinToIpa_.empty();
+    loaded_ = !charToPinyin_.empty() &&
+              (usingBopomofo_ ? !pinyinToBopomofo_.empty() : !pinyinToIpa_.empty());
     if (!loaded_ && error) *error = "中文 G2P 数据表为空";
     return loaded_;
 }
@@ -166,7 +179,6 @@ std::wstring ZhG2P::Phonemize(const std::wstring& text, EspeakG2P* english,
         latin += WideToUtf8(std::wstring(1, ch));
     }
     flushLatin();
-
     // Conservative tone sandhi: third-tone pairs and 不/一 before fourth tone.
     for (size_t i = 0; i + 1 < syllables.size(); ++i) {
         if (syllables[i].tone == 3 && syllables[i + 1].tone == 3) {
@@ -179,10 +191,19 @@ std::wstring ZhG2P::Phonemize(const std::wstring& text, EspeakG2P* english,
     }
     for (const auto& [pieceIndex, syllableIndex] : syllableSlots) {
         const auto& syllable = syllables[syllableIndex];
-        const auto it = pinyinToIpa_.find(WithTone(syllable.base, syllable.tone));
-        if (it != pinyinToIpa_.end()) pieces[pieceIndex] = it->second;
+        const std::string key = WithTone(syllable.base, syllable.tone);
+        if (usingBopomofo_) {
+            const auto it = pinyinToBopomofo_.find(key);
+            if (it != pinyinToBopomofo_.end()) {
+                pieces[pieceIndex] = it->second;
+            }
+        } else {
+            const auto it = pinyinToIpa_.find(key);
+            if (it != pinyinToIpa_.end()) {
+                pieces[pieceIndex] = it->second;
+            }
+        }
     }
-
     std::wstring result;
     for (const auto& piece : pieces) result += piece;
     return result;

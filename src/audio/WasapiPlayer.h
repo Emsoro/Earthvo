@@ -21,6 +21,10 @@ public:
     void Resume();
     void Stop();
     bool IsPlaying() const;
+    size_t PlayedSamples() const;
+    // Playback position in seconds, measured in the device mix format. Use this
+    // for UI progress; PlayedSamples() is in converted interleaved samples.
+    double PlaybackSeconds() const;
 
     struct Impl; // exposed only so the render thread can take a raw pointer
 

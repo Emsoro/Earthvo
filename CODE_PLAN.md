@@ -2,7 +2,7 @@
 
 ## 0. 当前状态
 
-- 当前版本：**Earthvo 1.0.0（P6 产品化完成）**
+- 当前版本：**Earthvo 1.1.0（P6 产品化完成，Kokoro 1.1-zh 增强）**
 - 项目目录：`D:\Cplusplus\Earthvo`
 - UI 框架：`D:\Cplusplus\Werfs`（WAML + MVVM + C++20 + Direct2D）
 - 参考应用：`D:\Cplusplus\Vokonote`（WASAPI、ONNX Runtime C++、后台线程 + `onFrame` 编组）

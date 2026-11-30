@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "KokoroEngine.h"
 
+#include "ModelPaths.h"
 #include "Utf8.h"
 
 #include <algorithm>
@@ -83,7 +84,10 @@ TtsResult KokoroEngine::Synthesize(const std::wstring& text, const std::string& 
     // Our C++ frontend uses espeak IPA; at speed=1.0 those styles arrive
     // noticeably rushed. Compensate only for those packs, leaving English
     // voices at the official default.
-    if (voice.rfind("zf_", 0) == 0 || voice.rfind("zm_", 0) == 0) {
+    const bool legacyZhStyle = voice.rfind("zf_", 0) == 0 || voice.rfind("zm_", 0) == 0;
+    const auto paths = ResolveModelPaths();
+    const bool isV11Zh = paths.kokoroRoot.find(L"v1.1") != std::wstring::npos;
+    if (legacyZhStyle && !isV11Zh) {
         speedValue = std::clamp(speedValue * 0.8f, 0.5f, 2.0f);
     }
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Earthvo Studio - pure C++ runtime: Werfs UI + ONNX Runtime + WASAPI.
 cmake_minimum_required(VERSION 3.25)
-project(Earthvo VERSION 1.0.0 LANGUAGES C CXX)
+project(Earthvo VERSION 1.1.0 LANGUAGES C CXX)
 
 option(EARTHVO_STATIC_RUNTIME "Link the MSVC runtime statically" OFF)
 option(USE_VCPKG_ORT "Link ONNX Runtime from vcpkg x64-windows-static" OFF)
@@ -145,6 +145,7 @@ endif()
 set(APP_INCLUDES
     src
     src/audio
+    src/assets/examples
     src/engine
     src/engine/kokoro
     src/engine/moss
@@ -174,7 +175,8 @@ set_property(SOURCE resources/app.rc APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/Earthvo.waml"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/app.ico"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/assets/zh/pinyin.tsv"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/assets/zh/pinyin_ipa.tsv")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/assets/zh/pinyin_ipa.tsv"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/assets/zh/pinyin_bopomofo.tsv")
 target_include_directories(Earthvo PRIVATE ${APP_INCLUDES})
 target_compile_definitions(Earthvo PRIVATE
     EARTHVO_SAMPLE_DIR=L"${CMAKE_CURRENT_SOURCE_DIR}/sample")
@@ -244,7 +246,8 @@ foreach(TARGET Earthvo BackendSmokeTest MossSmokeTest)
                         "${ESPEAK_ROOT}/espeak-ng.dll" "$<TARGET_FILE_DIR:${TARGET}>/espeak-ng.dll")
             add_custom_command(TARGET ${TARGET} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_directory
-                        "${ESPEAK_ROOT}/espeak-ng-data" "$<TARGET_FILE_DIR:${TARGET}>/espeak-ng-data")
+                        "${ESPEAK_ROOT}/espeak-ng-data"
+                        "$<TARGET_FILE_DIR:${TARGET}>/models/espeak-ng-data")
         endif()
     endif()
 endforeach()

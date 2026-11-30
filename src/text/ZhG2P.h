@@ -34,7 +34,9 @@ private:
 
     std::unordered_map<wchar_t, std::wstring> charToPinyin_;
     std::unordered_map<std::string, std::wstring> pinyinToIpa_;
+    std::unordered_map<std::string, std::wstring> pinyinToBopomofo_;
     bool loaded_ = false;
+    bool usingBopomofo_ = false;
 };
 
 } // namespace earthvo

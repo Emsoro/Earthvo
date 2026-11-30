@@ -81,6 +81,7 @@ public:
     wui::ObservableProperty<std::wstring> RtfText{"RtfText", L"—"};
     wui::ObservableProperty<std::wstring> ProgressText{"ProgressText", L"READY"};
     wui::ObservableProperty<double> ProgressPercent{"ProgressPercent", 0.0};
+    wui::ObservableProperty<double> PlaybackPercent{"PlaybackPercent", 0.0};
     wui::ObservableProperty<double> Speed{"Speed", 1.0};
     wui::ObservableProperty<std::wstring> SpeedText{"SpeedText", L"1.00x"};
     wui::ObservableProperty<double> VoiceIndex{"VoiceIndex", 0.0};
@@ -134,6 +135,8 @@ public:
     wui::ObservableProperty<wui::RefPtr> SaveVoiceprintCommandValue{"SaveVoiceprintCommand"};
     wui::ObservableProperty<wui::RefPtr> CloseVoiceprintCommandValue{"CloseVoiceprintCommand"};
     wui::ObservableProperty<wui::RefPtr> DemoCommandValue{"DemoCommand"};
+    wui::ObservableProperty<wui::RefPtr> ChineseExampleCommandValue{"ChineseExampleCommand"};
+    wui::ObservableProperty<wui::RefPtr> EnglishExampleCommandValue{"EnglishExampleCommand"};
     wui::ObservableProperty<wui::RefPtr> ClearTextCommandValue{"ClearTextCommand"};
 
 private:
@@ -154,11 +157,15 @@ private:
     void OnSaveVoiceprint();
     void OnCloseVoiceprint();
     void OnDemo();
+    void OnChineseExample();
+    void OnEnglishExample();
     void OnClearText();
 
     void SetEngine(const std::string& engine);
     void SetExportFormat(const std::string& format);
     void UpdateVoiceSelection();
+    std::wstring CurrentVoiceLabel() const;
+    std::wstring OutputFileBase() const;
     bool DrainBackendEvents();
     void RefreshVoices();
     void RefreshVoiceprints();

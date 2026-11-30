@@ -64,8 +64,15 @@ ModelPaths ResolveModelPaths() {
 
     if (paths.root.empty()) paths.root = candidates.empty() ? L"models" : candidates.front();
 
-    paths.kokoroRoot = JoinPath(JoinPath(paths.root, L"kokoro"), L"Kokoro-82M-v1.0-ONNX");
-    paths.kokoroModel = JoinPath(JoinPath(paths.kokoroRoot, L"onnx"), L"model_quantized.onnx");
+    paths.kokoroRoot = JoinPath(JoinPath(paths.root, L"kokoro"), L"Kokoro-82M-v1.1-zh-ONNX-fp16");
+    const std::wstring kokoroOverride = EnvironmentVariable(L"EARTHVO_KOKORO_MODEL_ROOT");
+    if (!kokoroOverride.empty()) {
+        paths.kokoroRoot = IsDirectory(kokoroOverride) ? kokoroOverride
+                                                       : JoinPath(paths.root, kokoroOverride);
+    }
+    const std::wstring kokoroFile = EnvironmentVariable(L"EARTHVO_KOKORO_MODEL_FILE");
+    paths.kokoroModel = JoinPath(paths.kokoroRoot,
+                                 kokoroFile.empty() ? L"onnx/model_fp16.onnx" : kokoroFile);
     paths.kokoroTokenizer = JoinPath(paths.kokoroRoot, L"tokenizer.json");
     paths.kokoroVoices = JoinPath(paths.kokoroRoot, L"voices");
 

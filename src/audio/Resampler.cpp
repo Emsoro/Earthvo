@@ -25,4 +25,32 @@ std::vector<float> ResampleLinear(const std::vector<float>& input, int fromRate,
     return output;
 }
 
+std::vector<float> ResampleInterleaved(const std::vector<float>& input, int channels,
+                                       int fromRate, int toRate) {
+    if (input.empty() || channels <= 0 || fromRate == toRate) return input;
+    if (fromRate <= 0 || toRate <= 0) return {};
+
+    std::vector<std::vector<float>> planes(static_cast<size_t>(channels));
+    const size_t frames = input.size() / static_cast<size_t>(channels);
+    for (auto& plane : planes) plane.reserve(frames);
+    for (size_t frame = 0; frame < frames; ++frame) {
+        for (int channel = 0; channel < channels; ++channel) {
+            planes[static_cast<size_t>(channel)].push_back(
+                input[frame * static_cast<size_t>(channels) + static_cast<size_t>(channel)]);
+        }
+    }
+    for (auto& plane : planes) plane = ResampleLinear(plane, fromRate, toRate);
+    if (planes.empty()) return {};
+
+    const size_t outputFrames = planes.front().size();
+    std::vector<float> output;
+    output.reserve(outputFrames * static_cast<size_t>(channels));
+    for (size_t frame = 0; frame < outputFrames; ++frame) {
+        for (int channel = 0; channel < channels; ++channel) {
+            output.push_back(planes[static_cast<size_t>(channel)][frame]);
+        }
+    }
+    return output;
+}
+
 } // namespace earthvo
